@@ -160,19 +160,24 @@ function renderFees(){
   <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:`Next Due: <b>${s.nextDue}</b>`}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
 }
 
-// ATTENDANCE
+// ATTENDANCE (NO FUTURE DATE ALLOWED + EDIT OPTION)
+function setAttDate(val){
+  if(!val)return;
+  if(val>today()){toast('Future date attendance not allowed!',true);attDate=today();syncAtt();render();return;}
+  attDate=val;syncAtt();render();
+}
 function selectAttBatch(bn){attB=bn;attSub='mark';syncAtt();render();}
 function syncAtt(){
-  attLoc={};attRem={};if(!attDate)attDate=today();
+  attLoc={};attRem={};if(!attDate||attDate>today())attDate=today();
   DB.attendance.filter(a=>a.date===attDate&&a.batchName==='General').forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
   DB.attendance.filter(a=>a.date===attDate&&a.batchName===attB).forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
   attEdit=!DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
 }
 function markAllAtt(st){attEdit=true;DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB)).forEach(s=>{attLoc[s.admNo]=st;});render();}
 function renderAtt(){
-  if(!attDate)attDate=today();
+  if(!attDate||attDate>today())attDate=today();
   if(!attB){
-    $('sec-attendance').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch for Attendance</h2><input type="date" value="${attDate}" onchange="attDate=this.value;render()" class="border-2 border-slate-800 bg-white rounded-xl px-2.5 py-1.5 text-sm font-bold"></div>
+    $('sec-attendance').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch for Attendance</h2><input type="date" value="${attDate}" max="${today()}" onchange="setAttDate(this.value)" class="border-2 border-slate-800 bg-white rounded-xl px-2.5 py-1.5 text-sm font-bold"></div>
     ${renderBatchCards('selectAttBatch',(b,cnt)=>{const saved=DB.attendance.filter(a=>a.date===attDate&&a.batchName===b.name);return saved.length?`${cnt} Students • <span class="text-emerald-800 font-extrabold">Saved ✓ (Edit)</span>`:`${cnt} Students • Tap to Mark →`;})}`;
     return;
   }
@@ -180,13 +185,13 @@ function renderAtt(){
   let p=0,a=0,l=0;list.forEach(s=>{const st=attLoc[s.admNo]||'Present';if(st==='Present')p++;else if(st==='Absent')a++;else l++;});
   const show=attSub==='mark'?list:list.filter(s=>(attLoc[s.admNo]||'Present')===attSub);
   const isSaved=DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
-  const savedDates=[...new Set(DB.attendance.filter(x=>x.batchName===attB).map(x=>x.date))].sort().reverse().slice(0,5);
+  const savedDates=[...new Set(DB.attendance.filter(x=>x.batchName===attB&&x.date<=today()).map(x=>x.date))].sort().reverse().slice(0,5);
 
   $('sec-attendance').innerHTML=`
   <div class="flex justify-between items-center"><button type="button" onclick="attB=null;render()" class="text-xs font-extrabold bg-white border-2 border-slate-900 px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-extrabold text-base text-teal-800">${attB}</h2><span class="text-xs font-extrabold px-2.5 py-1 rounded-lg border-2 border-slate-900 ${isSaved?'bg-emerald-200 text-emerald-950':'bg-amber-200 text-amber-950'}">${isSaved?'Saved ✓':'New'}</span></div>
-  ${savedDates.length?`<div class="flex items-center gap-1.5 overflow-x-auto pb-1"><span class="text-xs font-bold text-slate-600 shrink-0">Saved:</span>${savedDates.map(d=>`<button type="button" onclick="attDate='${d}';syncAtt();render()" class="px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-slate-800 shrink-0 ${attDate===d?'bg-teal-600 text-white':'bg-white text-slate-800'}">${d} ✓</button>`).join('')}</div>`:''}
+  ${savedDates.length?`<div class="flex items-center gap-1.5 overflow-x-auto pb-1"><span class="text-xs font-bold text-slate-600 shrink-0">Saved:</span>${savedDates.map(d=>`<button type="button" onclick="setAttDate('${d}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-slate-800 shrink-0 ${attDate===d?'bg-teal-600 text-white':'bg-white text-slate-800'}">${d} ✓</button>`).join('')}</div>`:''}
   <div class="card p-3 rounded-2xl flex flex-wrap justify-between items-center gap-2">
-    <input type="date" value="${attDate}" onchange="attDate=this.value;syncAtt();render()" class="border-2 border-slate-800 rounded-xl px-2.5 py-1.5 text-sm font-bold">
+    <input type="date" value="${attDate}" max="${today()}" onchange="setAttDate(this.value)" class="border-2 border-slate-800 rounded-xl px-2.5 py-1.5 text-sm font-bold">
     <div class="flex gap-1.5">
       ${attEdit?`<button type="button" onclick="markAllAtt('Present')" class="bg-emerald-200 text-slate-900 border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">All P</button><button type="button" onclick="saveAttNow()" class="c-teal text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold">${isSaved?'Update':'Save'}</button>`:`<button type="button" onclick="attEdit=true;render()" class="bg-violet-600 text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold"><i class="fa-solid fa-pen mr-1"></i>Edit Attendance</button>`}
     </div>
@@ -206,6 +211,7 @@ function renderAtt(){
   }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students in this list.</div>'}</div>`;
 }
 async function saveAttNow(){
+  if(attDate>today())return toast('Future date attendance not allowed!',true);
   const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
   if(!list.length)return toast('No students in batch',true);load(true);
   try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:attB,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:attRem[s.admNo]||''}))}});syncAtt();render();toast(`Attendance saved for ${attB}!`);}catch(e){toast(e.message,true);}finally{load(false);}
