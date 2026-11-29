@@ -205,4 +205,88 @@ function renderReports(){
   const d=new Date(),cy=d.getFullYear(),ly=cy-1,cm=curYM();
   const lmD=new Date(d.getFullYear(),d.getMonth()-1,1),lm=lmD.getFullYear()+'-'+String(lmD.getMonth()+1).padStart(2,'0');
   const admCM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(cm)).length;
-  const admLM=DB.students.filter(s=>
+  const admLM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(lm)).length;
+  const admCY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(cy))).length;
+  const admLY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(ly))).length;
+  const feeCM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(cm)).reduce((a,b)=>a+b.amount,0);
+  const feeLM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(lm)).reduce((a,b)=>a+b.amount,0);
+  const feeCY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(cy))).reduce((a,b)=>a+b.amount,0);
+  const feeLY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(ly))).reduce((a,b)=>a+b.amount,0);
+
+  $('sec-reports').innerHTML=`
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+    <div class="card p-4 rounded-2xl space-y-3"><h3 class="font-bold text-sm text-indigo-800">Admissions Report</h3><div class="grid grid-cols-2 gap-2.5 text-center text-xs"><div class="bg-indigo-50 p-3 rounded-xl"><p class="text-indigo-600 font-bold">THIS MONTH</p><b class="text-xl text-indigo-700">${admCM}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST MONTH</p><b class="text-xl">${admLM}</b></div><div class="bg-violet-50 p-3 rounded-xl"><p class="text-violet-600 font-bold">THIS YEAR (${cy})</p><b class="text-xl text-violet-700">${admCY}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST YEAR (${ly})</p><b class="text-xl">${admLY}</b></div></div></div>
+    <div class="card p-4 rounded-2xl space-y-3"><h3 class="font-bold text-sm text-emerald-800">Fee Collection Report</h3><div class="grid grid-cols-2 gap-2.5 text-center text-xs"><div class="bg-emerald-50 p-3 rounded-xl"><p class="text-emerald-700 font-bold">THIS MONTH</p><b class="text-lg text-emerald-700">${fmt(feeCM)}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST MONTH</p><b class="text-lg">${fmt(feeLM)}</b></div><div class="bg-teal-50 p-3 rounded-xl"><p class="text-teal-700 font-bold">THIS YEAR (${cy})</p><b class="text-lg text-teal-700">${fmt(feeCY)}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST YEAR (${ly})</p><b class="text-lg">${fmt(feeLY)}</b></div></div></div>
+  </div>
+  <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-bold text-sm">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-1.5 border-b text-xs"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.batches.includes(b.name)).length} Students</b></div>`).join('')||'<p class="text-xs text-slate-400">No batches.</p>'}</div>`;
+}
+
+function openStudentModal(adm,preBatch=''){
+  const s=adm?DB.students.find(x=>x.admNo===adm):null;
+  $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
+  $('f-stu-admno').value=s?s.admNo:'';$('f-stu-name').value=s?s.name:'';$('f-stu-class').value=s?s.studentClass:'';
+  $('f-stu-fee').value=s?s.monthlyFee:'';$('f-stu-father').value=s?s.fatherName:'';$('f-stu-pphone').value=s?s.parentPhone:'';
+  $('f-stu-jdate').value=s?s.joiningDate:today();$('f-stu-status').value=s?s.status:'Active';
+  $('f-stu-ldate').value=s?s.leavingDate:'';$('f-stu-addr').value=s?s.address:'';
+  const del=$('f-stu-del');del.classList.toggle('hidden',!s);if(s)del.onclick=()=>delStudent(s.admNo);
+  const cbs=s?s.batches:(preBatch?[preBatch]:[]);
+  $('f-stu-batches').innerHTML=DB.batches.map(b=>`<label class="inline-flex items-center gap-1 px-2 py-1 bg-white border rounded-lg"><input type="checkbox" class="fstb" value="${b.name}" ${cbs.includes(b.name)?'checked':''}><span>${b.name}</span></label>`).join('')||'<span class="text-slate-400">Create a batch first</span>';
+  openM('modal-student');
+}
+async function saveStudentForm(e){
+  e.preventDefault();const adm=$('f-stu-admno').value,batches=[...document.querySelectorAll('.fstb:checked')].map(c=>c.value);
+  closeM('modal-student');load(true);
+  try{DB=await api(adm?'editStudent':'addStudent',{payload:{admNo:adm,name:$('f-stu-name').value,studentClass:$('f-stu-class').value,monthlyFee:$('f-stu-fee').value,fatherName:$('f-stu-father').value,parentPhone:$('f-stu-pphone').value,batches,joiningDate:$('f-stu-jdate').value,status:$('f-stu-status').value,leavingDate:$('f-stu-ldate').value,address:$('f-stu-addr').value}});render();toast('Saved!');}catch(err){toast(err.message,true);}finally{load(false);}
+}
+async function delStudent(adm){if(!confirm('Delete this student?'))return;closeM('modal-student');load(true);try{DB=await api('deleteStudent',{admNo:adm});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}}
+
+function openBatchModal(id){
+  const b=id?DB.batches.find(x=>x.id===id):null;
+  $('bat-m-title').innerText=b?'Edit Batch':'Create Batch';$('f-bat-id').value=b?b.id:'';$('f-bat-old').value=b?b.name:'';
+  $('f-bat-name').value=b?b.name:'';$('f-bat-class').value=b?b.batchClass:'';$('f-bat-time').value=b?b.timing:'';openM('modal-batch');
+}
+async function saveBatchForm(e){
+  e.preventDefault();const id=$('f-bat-id').value;closeM('modal-batch');load(true);
+  try{DB=await api(id?'editBatch':'addBatch',{payload:{id,oldName:$('f-bat-old').value,name:$('f-bat-name').value,batchClass:$('f-bat-class').value,timing:$('f-bat-time').value,status:'Active'}});render();toast('Batch saved!');}catch(err){toast(err.message,true);}finally{load(false);}
+}
+async function delBatch(id,bn){if(!confirm(`Delete batch "${bn}"?`))return;load(true);try{DB=await api('deleteBatch',{batchId:id,batchName:bn});render();toast('Batch deleted');}catch(e){toast(e.message,true);}finally{load(false);}}
+
+function openFeeModal(adm=''){
+  if(!DB.students.length)return toast('Add student first',true);
+  $('f-fee-admno').innerHTML=DB.students.map(s=>`<option value="${s.admNo}">${s.name} (${s.studentClass})</option>`).join('');
+  if(adm)$('f-fee-admno').value=adm;$('f-fee-month').value=curYM();$('f-fee-date').value=today();updateFeeHint();openM('modal-fee');
+}
+function updateFeeHint(){const s=feeStats().stus.find(x=>x.admNo===$('f-fee-admno').value);if(s){$('f-fee-hint').innerText=`Total Pending: ${fmt(s.pend)} | Monthly: ${fmt(s.monthlyFee)}`;$('f-fee-amount').value=s.pend>0?s.pend:s.monthlyFee;}}
+async function saveFeeForm(e){
+  e.preventDefault();const adm=$('f-fee-admno').value,s=DB.students.find(x=>x.admNo===adm);closeM('modal-fee');load(true);
+  try{DB=await api('recordFee',{payload:{admNo:adm,studentName:s?s.name:'',feeMonth:$('f-fee-month').value,paymentDate:$('f-fee-date').value,amount:$('f-fee-amount').value,mode:$('f-fee-mode').value}});render();toast('Fee saved!');}catch(err){toast(err.message,true);}finally{load(false);}
+}
+
+function openTestModal(){
+  if(!DB.students.length)return toast('Add student first',true);
+  $('f-test-batch').innerHTML='<option value="ALL">All Batches</option>'+DB.batches.map(b=>`<option value="${b.name}">${b.name}</option>`).join('');
+  $('f-test-date').value=today();renderTestMarksInp();openM('modal-test');
+}
+function renderTestMarksInp(){
+  const b=$('f-test-batch').value,list=DB.students.filter(s=>s.status==='Active'&&(b==='ALL'||s.batches.includes(b)));
+  $('f-test-marks').innerHTML=list.map(s=>`<div class="flex justify-between items-center p-2"><span class="font-semibold">${s.name}</span><input type="number" data-adm="${s.admNo}" data-name="${s.name}" min="0" placeholder="Marks" class="ftm w-20 border rounded-lg px-2 py-1 text-center font-bold"></div>`).join('')||'<p class="p-3 text-center text-slate-400">No students</p>';
+}
+async function saveTestForm(e){
+  e.preventDefault();const ml=[];document.querySelectorAll('.ftm').forEach(i=>{if(i.value!=='')ml.push({admNo:i.dataset.adm,studentName:i.dataset.name,obtained:Number(i.value)});});
+  if(!ml.length)return toast('Enter marks for at least 1 student',true);closeM('modal-test');load(true);
+  try{DB=await api('saveTestWithMarks',{payload:{testName:$('f-test-name').value,subject:$('f-test-sub').value,batch:$('f-test-batch').value,testDate:$('f-test-date').value,maxMarks:$('f-test-max').value,passingMarks:$('f-test-pass').value,marksList:ml}});e.target.reset();render();toast('Test saved!');}catch(err){toast(err.message,true);}finally{load(false);}
+}
+function openTestDet(tid){
+  const t=DB.tests.find(x=>x.testId===tid);if(!t)return;
+  const ms=DB.testMarks.filter(m=>m.testId===tid).sort((a,b)=>b.obtained-a.obtained);
+  $('td-title').innerText=`${t.testName} (${t.subject})`;$('td-meta').innerText=`${t.testDate} • ${t.batch} • Max: ${t.maxMarks}`;
+  $('td-body').innerHTML=ms.map((m,i)=>`<div class="p-2.5 border rounded-xl flex justify-between text-xs"><div><b class="mr-1">#${i+1}</b>${m.studentName}</div><div><b>${m.obtained}/${t.maxMarks}</b> (${Math.round((m.obtained/t.maxMarks)*100)}%) <span class="ml-1 font-bold ${m.obtained>=t.passingMarks?'text-emerald-600':'text-rose-600'}">${m.obtained>=t.passingMarks?'PASS':'FAIL'}</span></div></div>`).join('');
+  $('td-del').onclick=async()=>{if(!confirm('Delete test?'))return;closeM('modal-test-det');load(true);try{DB=await api('deleteTest',{testId:tid});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}};
+  openM('modal-test-det');
+}
+
+function waFee(adm,pend){
+  const s=DB.students.find(x=>x.admNo===adm);let ph=((s&&(s.parentPhone||s.studentPhone))||'').replace(/\D/g,'');
+  if(ph.length===10)ph='91'+ph;if(!ph)return toast('No phone saved',true);
+  window.open(`https://wa.me/${ph}?text=${encodeURIComponent(`Hello, fee reminder from *AK Learning Hub* for *${s.name}*. Pending Fee: *₹${pend}*. Thank you!`)}`,'_blank');
+}
