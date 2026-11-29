@@ -1,7 +1,7 @@
 let gasUrl=localStorage.getItem('AK_LH_GAS_URL')||'';
 let authToken=localStorage.getItem('AK_LH_TOKEN')||'';
 let DB={students:[],batches:[],fees:[],attendance:[],tests:[],testMarks:[],todayStr:''};
-let curSec='dashboard',feeB='ALL',feeSub='unpaid',attB='ALL',attSub='mark',attDate='',attLoc={},testB='ALL';
+let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests';
 const $=i=>document.getElementById(i),fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function today(){if(DB.todayStr)return DB.todayStr;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function curYM(){return today().slice(0,7);}
@@ -9,6 +9,8 @@ function openM(i){window.scrollTo(0,0);$(i).classList.remove('hidden');}
 function closeM(i){$(i).classList.add('hidden');}
 function load(s){$('loader').classList.toggle('hidden',!s);$('loader').classList.toggle('flex',s);}
 function toast(m,err=false){$('toast-msg').innerText=m;$('toast-icon').className=err?'fa-solid fa-circle-exclamation text-rose-400':'fa-solid fa-circle-check text-emerald-400';$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),3000);}
+
+const bThemes=['bg-sky-50 border-sky-200 text-sky-900','bg-emerald-50 border-emerald-200 text-emerald-900','bg-violet-50 border-violet-200 text-violet-900','bg-amber-50 border-amber-200 text-amber-900','bg-rose-50 border-rose-200 text-rose-900','bg-teal-50 border-teal-200 text-teal-900'];
 
 async function api(action,extra={}){
   if(!gasUrl){openConnectModal();throw new Error('Connect Google Sheet first');}
@@ -33,22 +35,16 @@ async function saveUrlConnect(){
 async function initLoad(){
   if(!gasUrl)return openConnectModal();
   load(true);
-  try{DB=await api('getAllData');attDate=today();syncAtt();render();}
+  try{DB=await api('getAllData');attDate=today();render();}
   catch(e){toast(e.message,true);}finally{load(false);}
 }
 document.addEventListener('DOMContentLoaded',initLoad);
 
-const mColors={
-  dashboard:'text-violet-700 bg-violet-50',
-  fees:'text-emerald-700 bg-emerald-50',
-  attendance:'text-teal-700 bg-teal-50',
-  batches:'text-blue-700 bg-blue-50',
-  tests:'text-purple-700 bg-purple-50',
-  reports:'text-rose-700 bg-rose-50'
-};
+const mColors={dashboard:'text-violet-700 bg-violet-50',fees:'text-emerald-700 bg-emerald-50',attendance:'text-teal-700 bg-teal-50',batches:'text-blue-700 bg-blue-50',tests:'text-purple-700 bg-purple-50',reports:'text-rose-700 bg-rose-50'};
 
-function navTo(sec){
+function navTo(sec,keepB=false){
   curSec=sec;
+  if(!keepB){if(sec==='fees')feeB=null;if(sec==='attendance')attB=null;if(sec==='tests')testB=null;}
   ['dashboard','fees','attendance','batches','tests','reports'].forEach(t=>{
     $('sec-'+t).classList.toggle('hidden',t!==sec);
     const dt=$('dtab-'+t),mt=$('mtab-'+t);
@@ -62,31 +58,22 @@ function completedMonths(jDate,endDate){
   if(!jDate||jDate.length<10||!endDate||endDate.length<10)return 0;
   const [y1,m1,d1]=jDate.split('-').map(Number),[y2,m2,d2]=endDate.split('-').map(Number);
   if(isNaN(y1)||isNaN(y2))return 0;
-  let mos=(y2-y1)*12+(m2-m1);
-  if(d2<d1)mos-=1;
-  return Math.max(0,mos);
+  let mos=(y2-y1)*12+(m2-m1);if(d2<d1)mos-=1;return Math.max(0,mos);
 }
-
 function nextDue(jDate,rec,mFee){
   if(!jDate||jDate.length<10)return '-';
-  const [y,m,d]=jDate.split('-').map(Number);
-  const covered=mFee>0?Math.floor(rec/mFee):0;
-  const dt=new Date(y,(m-1)+covered+1,d);
-  if(dt.getDate()!==d)dt.setDate(0);
+  const [y,m,d]=jDate.split('-').map(Number),cov=mFee>0?Math.floor(rec/mFee):0;
+  const dt=new Date(y,(m-1)+cov+1,d);if(dt.getDate()!==d)dt.setDate(0);
   return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
 }
-
 function feeStats(){
   const td=today();let tExp=0,tRec=0,tPend=0,pCnt=0,uCnt=0;
   const stus=DB.students.map(s=>{
     const endD=(s.status==='Left'&&s.leavingDate&&s.leavingDate<td)?s.leavingDate:td;
-    const mos=completedMonths(s.joiningDate,endD);
-    const exp=mos*s.monthlyFee;
+    const exp=completedMonths(s.joiningDate,endD)*s.monthlyFee;
     const pays=DB.fees.filter(f=>f.admNo===s.admNo),rec=pays.reduce((a,b)=>a+b.amount,0),pend=Math.max(0,exp-rec);
-    const nd=nextDue(s.joiningDate,rec,s.monthlyFee);
-    tExp+=exp;tRec+=rec;tPend+=pend;
-    if(pend>0)uCnt++;else pCnt++;
-    return{...s,mos,exp,rec,pend,nextDue:nd,lastPay:pays[0]?pays[0].paymentDate:'-'};
+    tExp+=exp;tRec+=rec;tPend+=pend;if(pend>0)uCnt++;else pCnt++;
+    return{...s,exp,rec,pend,nextDue:nextDue(s.joiningDate,rec,s.monthlyFee),lastPay:pays[0]?pays[0].paymentDate:'-'};
   });
   return{stus,tExp,tRec,tPend,pCnt,uCnt};
 }
@@ -100,77 +87,110 @@ function render(){
   else if(curSec==='reports')renderReports();
 }
 
+function renderBatchCards(onClickFn,extraInfoFn){
+  if(!DB.batches.length)return'<div class="card p-8 rounded-2xl text-center text-xs text-slate-400">No batches created yet. Go to Batches tab first!</div>';
+  return`<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${DB.batches.map((b,i)=>{
+    const cnt=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(b.name)).length;
+    const enc=encodeURIComponent(b.name),th=bThemes[i%bThemes.length];
+    return`<button type="button" onclick="${onClickFn}(decodeURIComponent('${enc}'))" class="border p-4 rounded-2xl text-left shadow-sm active:scale-95 transition ${th}">
+      <span class="text-[10px] font-bold uppercase opacity-70">${b.batchClass||'Batch'}</span>
+      <h3 class="font-extrabold text-sm sm:text-base mt-0.5 truncate">${b.name}</h3>
+      <p class="text-[11px] font-semibold mt-2 opacity-85">${extraInfoFn?extraInfoFn(b,cnt):cnt+' Students →'}</p>
+    </button>`;
+  }).join('')}</div>`;
+}
+
 function renderDash(){
   const fs=feeStats(),unpaid=fs.stus.filter(s=>s.pend>0),act=DB.students.filter(s=>s.status==='Active').length;
   $('sec-dashboard').innerHTML=`
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
     <div onclick="navTo('batches')" class="c-blue text-white p-4 rounded-2xl shadow-md cursor-pointer">
       <div class="flex justify-between"><span class="text-[10px] font-bold uppercase text-blue-100">Total Students</span><i class="fa-solid fa-users bg-white/20 p-1.5 rounded-lg text-xs"></i></div>
-      <h3 class="text-2xl font-extrabold mt-1">${act}</h3>
-      <p class="text-[11px] text-blue-100">${DB.batches.length} Batches →</p>
+      <h3 class="text-2xl font-extrabold mt-1">${act}</h3><p class="text-[11px] text-blue-100">${DB.batches.length} Batches →</p>
     </div>
-    <div onclick="navTo('fees');feeSub='paid';render()" class="c-green text-white p-4 rounded-2xl shadow-md cursor-pointer">
+    <div onclick="feeB='ALL';feeSub='paid';navTo('fees',true)" class="c-green text-white p-4 rounded-2xl shadow-md cursor-pointer">
       <div class="flex justify-between"><span class="text-[10px] font-bold uppercase text-emerald-100">Fees Received</span><i class="fa-solid fa-wallet bg-white/20 p-1.5 rounded-lg text-xs"></i></div>
-      <h3 class="text-xl font-extrabold mt-1">${fmt(fs.tRec)}</h3>
-      <p class="text-[11px] text-emerald-100">${fs.pCnt} Clear / Running →</p>
+      <h3 class="text-xl font-extrabold mt-1">${fmt(fs.tRec)}</h3><p class="text-[11px] text-emerald-100">${fs.pCnt} Clear / Running →</p>
     </div>
-    <div onclick="navTo('fees');feeSub='unpaid';render()" class="c-rose text-white p-4 rounded-2xl shadow-md cursor-pointer col-span-2 sm:col-span-1">
+    <div onclick="feeB='ALL';feeSub='unpaid';navTo('fees',true)" class="c-rose text-white p-4 rounded-2xl shadow-md cursor-pointer col-span-2 sm:col-span-1">
       <div class="flex justify-between"><span class="text-[10px] font-bold uppercase text-rose-100">Fees Pending</span><i class="fa-solid fa-clock bg-white/20 p-1.5 rounded-lg text-xs"></i></div>
-      <h3 class="text-xl font-extrabold mt-1">${fmt(fs.tPend)}</h3>
-      <p class="text-[11px] text-rose-100 font-semibold">${fs.uCnt} Students Unpaid →</p>
+      <h3 class="text-xl font-extrabold mt-1">${fmt(fs.tPend)}</h3><p class="text-[11px] text-rose-100 font-semibold">${fs.uCnt} Students Unpaid →</p>
     </div>
   </div>
-
   <div class="grid grid-cols-4 gap-2">
-    <button type="button" onclick="navTo('fees')" class="card p-2.5 rounded-2xl text-center hover:border-emerald-400"><i class="fa-solid fa-indian-rupee-sign text-emerald-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Fees</span></button>
-    <button type="button" onclick="navTo('attendance')" class="card p-2.5 rounded-2xl text-center hover:border-teal-400"><i class="fa-solid fa-calendar-check text-teal-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Attend</span></button>
-    <button type="button" onclick="navTo('tests')" class="card p-2.5 rounded-2xl text-center hover:border-purple-400"><i class="fa-solid fa-file-pen text-purple-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Tests</span></button>
-    <button type="button" onclick="navTo('reports')" class="card p-2.5 rounded-2xl text-center hover:border-rose-400"><i class="fa-solid fa-chart-simple text-rose-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Reports</span></button>
+    <button type="button" onclick="navTo('fees')" class="card p-2.5 rounded-2xl text-center"><i class="fa-solid fa-indian-rupee-sign text-emerald-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Fees</span></button>
+    <button type="button" onclick="navTo('attendance')" class="card p-2.5 rounded-2xl text-center"><i class="fa-solid fa-calendar-check text-teal-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Attend</span></button>
+    <button type="button" onclick="navTo('tests')" class="card p-2.5 rounded-2xl text-center"><i class="fa-solid fa-file-pen text-purple-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Tests</span></button>
+    <button type="button" onclick="navTo('reports')" class="card p-2.5 rounded-2xl text-center"><i class="fa-solid fa-chart-simple text-rose-600 text-base block mb-1"></i><span class="text-[11px] font-bold">Reports</span></button>
   </div>
-
   <div class="card rounded-2xl overflow-hidden">
     <div class="px-4 py-3 border-b bg-rose-50/70 flex justify-between items-center"><h3 class="font-bold text-sm text-rose-900">Pending Fees (${unpaid.length} Students)</h3><button type="button" onclick="navTo('fees')" class="text-xs font-bold text-rose-600">Batch Wise →</button></div>
     <div class="divide-y max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-2.5 flex justify-between items-center gap-2"><div><p onclick="openStudentModal('${s.admNo}')" class="font-bold text-xs cursor-pointer">${s.name} <span class="text-violet-600">(${s.batches.join(', ')||'No Batch'})</span></p><p class="text-[10px] text-slate-500">Due Since: ${s.nextDue} • Paid: ${fmt(s.rec)} • Due: <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-100 text-green-700 p-1.5 rounded-lg text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-xs text-slate-400">No pending fees right now!</p>'}</div>
   </div>`;
 }
 
-function batchPills(sel,fn){
-  const bs=DB.batches.map(b=>b.name);
-  return`<div class="flex flex-wrap gap-1.5"><button type="button" onclick="${fn}='ALL';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${sel==='ALL'?'top-grad text-white shadow':'bg-white border text-slate-600'}">All</button>${bs.map(b=>`<button type="button" onclick="${fn}=decodeURIComponent('${encodeURIComponent(b)}');render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${sel===b?'top-grad text-white shadow':'bg-white border text-slate-600'}">${b}</button>`).join('')}</div>`;
-}
-
+// FEES
+function selectFeeBatch(bn){feeB=bn;render();}
 function renderFees(){
-  const fs=feeStats(),list=fs.stus.filter(s=>feeB==='ALL'||s.batches.includes(feeB));
-  const unpaid=list.filter(s=>s.pend>0),paid=list.filter(s=>s.pend<=0);
-  const bRec=list.reduce((a,b)=>a+b.rec,0),bPend=list.reduce((a,b)=>a+b.pend,0);
-  const show=feeSub==='unpaid'?unpaid:paid;
+  const fs=feeStats();
+  if(!feeB){
+    $('sec-fees').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-bold text-sm">Select Batch for Fees</h2><button type="button" onclick="feeB='ALL';render()" class="text-xs font-bold bg-violet-100 text-violet-700 px-3 py-1.5 rounded-xl">View All</button></div>
+    ${renderBatchCards('selectFeeBatch',(b,cnt)=>{const bs=fs.stus.filter(s=>s.batches.includes(b.name)),pend=bs.reduce((x,y)=>x+y.pend,0);return`${cnt} Students • Due: ${fmt(pend)}`;})}`;
+    return;
+  }
+  const list=fs.stus.filter(s=>feeB==='ALL'||s.batches.includes(feeB)),unpaid=list.filter(s=>s.pend>0),paid=list.filter(s=>s.pend<=0);
+  const bRec=list.reduce((a,b)=>a+b.rec,0),bPend=list.reduce((a,b)=>a+b.pend,0),show=feeSub==='unpaid'?unpaid:paid;
   $('sec-fees').innerHTML=`
-  ${batchPills(feeB,'feeB')}
+  <div class="flex justify-between items-center"><button type="button" onclick="feeB=null;render()" class="text-xs font-bold bg-white border px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-bold text-sm text-violet-700">${feeB==='ALL'?'All Batches':feeB}</h2><span></span></div>
   <div class="grid grid-cols-2 gap-2.5 text-center">
-    <div class="c-green text-white p-3 rounded-2xl shadow-sm"><p class="text-[10px] font-bold text-emerald-100">COLLECTED</p><b class="text-lg">${fmt(bRec)}</b></div>
-    <div class="c-rose text-white p-3 rounded-2xl shadow-sm"><p class="text-[10px] font-bold text-rose-100">PENDING</p><b class="text-lg">${fmt(bPend)}</b></div>
+    <div class="c-green text-white p-3 rounded-2xl"><p class="text-[10px] font-bold text-emerald-100">COLLECTED</p><b class="text-lg">${fmt(bRec)}</b></div>
+    <div class="c-rose text-white p-3 rounded-2xl"><p class="text-[10px] font-bold text-rose-100">PENDING</p><b class="text-lg">${fmt(bPend)}</b></div>
   </div>
   <div class="grid grid-cols-2 gap-2">
     <button type="button" onclick="feeSub='unpaid';render()" class="py-2.5 rounded-xl text-xs font-bold ${feeSub==='unpaid'?'bg-rose-600 text-white shadow':'card text-rose-600'}">Unpaid (${unpaid.length})</button>
     <button type="button" onclick="feeSub='paid';render()" class="py-2.5 rounded-xl text-xs font-bold ${feeSub==='paid'?'bg-emerald-600 text-white shadow':'card text-emerald-600'}">Paid / Clear (${paid.length})</button>
   </div>
-  <div class="space-y-2">${show.length?show.map(s=>`<div class="card p-3.5 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-bold text-sm cursor-pointer">${s.name}</h4><p class="text-[11px] text-violet-600 font-medium">${s.batches.join(', ')||'No Batch'} • ${fmt(s.monthlyFee)}/mo (Joined ${s.joiningDate})</p><p class="text-[11px]">Paid: <b class="text-emerald-600">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b> (Due ${s.nextDue})`:`Next Due: <b class="text-slate-700">${s.nextDue}</b>`}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-100 text-green-700 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-xs text-slate-400">No students in this list.</div>'}</div>`;
+  <div class="space-y-2">${show.length?show.map(s=>`<div class="card p-3.5 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-bold text-sm cursor-pointer">${s.name}</h4><p class="text-[11px] text-violet-600 font-medium">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-[11px]">Paid: <b class="text-emerald-600">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:`Next Due: <b>${s.nextDue}</b>`}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-100 text-green-700 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-xs text-slate-400">No students here.</div>'}</div>`;
 }
 
+// ATTENDANCE WITH EXPLICIT EDIT MODE + SAVED DATES HISTORY
+function selectAttBatch(bn){attB=bn;attSub='mark';syncAtt();render();}
 function syncAtt(){
-  attLoc={};
-  DB.attendance.filter(a=>a.date===attDate&&(attB==='ALL'||a.batchName===attB)).forEach(a=>{attLoc[a.admNo]=a.status;});
+  attLoc={};attRem={};if(!attDate)attDate=today();
+  DB.attendance.filter(a=>a.date===attDate&&a.batchName==='General').forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
+  DB.attendance.filter(a=>a.date===attDate&&a.batchName===attB).forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
+  const isSaved=DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
+  attEdit=!isSaved;
+}
+function markAllAtt(st){
+  attEdit=true;
+  DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB)).forEach(s=>{attLoc[s.admNo]=st;});
+  render();
 }
 function renderAtt(){
   if(!attDate)attDate=today();
-  const list=DB.students.filter(s=>s.status==='Active'&&(attB==='ALL'||s.batches.includes(attB)));
+  if(!attB){
+    $('sec-attendance').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-bold text-sm">Select Batch for Attendance</h2><input type="date" value="${attDate}" onchange="attDate=this.value;render()" class="border bg-white rounded-xl px-2.5 py-1.5 text-xs font-bold"></div>
+    ${renderBatchCards('selectAttBatch',(b,cnt)=>{
+      const saved=DB.attendance.filter(a=>a.date===attDate&&a.batchName===b.name);
+      return saved.length?`${cnt} Students • <span class="text-emerald-700">Saved ✓ (Edit)</span>`:`${cnt} Students • Tap to Mark →`;
+    })}`;
+    return;
+  }
+  const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
   let p=0,a=0,l=0;list.forEach(s=>{const st=attLoc[s.admNo]||'Present';if(st==='Present')p++;else if(st==='Absent')a++;else l++;});
   const show=attSub==='mark'?list:list.filter(s=>(attLoc[s.admNo]||'Present')===attSub);
+  const isSaved=DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
+  const savedDates=[...new Set(DB.attendance.filter(x=>x.batchName===attB).map(x=>x.date))].sort().reverse().slice(0,5);
+
   $('sec-attendance').innerHTML=`
-  ${batchPills(attB,'attB')}
-  <div class="card p-3 rounded-2xl flex justify-between items-center gap-2">
+  <div class="flex justify-between items-center"><button type="button" onclick="attB=null;render()" class="text-xs font-bold bg-white border px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-bold text-sm text-teal-700">${attB}</h2><span class="text-[10px] font-bold px-2.5 py-1 rounded-lg ${isSaved?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-800'}">${isSaved?'Saved ✓':'New Entry'}</span></div>
+  ${savedDates.length?`<div class="flex items-center gap-1.5 overflow-x-auto pb-0.5"><span class="text-[10px] font-bold text-slate-400 shrink-0">Saved:</span>${savedDates.map(d=>`<button type="button" onclick="attDate='${d}';syncAtt();render()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 ${attDate===d?'bg-teal-600 text-white':'bg-white border text-slate-600'}">${d} ✓</button>`).join('')}</div>`:''}
+  <div class="card p-3 rounded-2xl flex flex-wrap justify-between items-center gap-2">
     <input type="date" value="${attDate}" onchange="attDate=this.value;syncAtt();render()" class="border rounded-xl px-2.5 py-1.5 text-xs font-bold">
-    <button type="button" onclick="saveAttNow()" class="c-teal text-white px-4 py-2 rounded-xl text-xs font-bold shadow">Save Attendance</button>
+    <div class="flex gap-1.5">
+      ${attEdit?`<button type="button" onclick="markAllAtt('Present')" class="bg-emerald-50 text-emerald-700 px-2.5 py-2 rounded-xl text-xs font-bold">All P</button><button type="button" onclick="saveAttNow()" class="c-teal text-white px-4 py-2 rounded-xl text-xs font-bold shadow">${isSaved?'Update Attendance':'Save Attendance'}</button>`:`<button type="button" onclick="attEdit=true;render()" class="bg-violet-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow"><i class="fa-solid fa-pen mr-1"></i>Edit Attendance</button>`}
+    </div>
   </div>
   <div class="grid grid-cols-4 gap-1.5">
     <button type="button" onclick="attSub='mark';render()" class="py-2 rounded-xl text-[11px] font-bold ${attSub==='mark'?'top-grad text-white':'card'}">All (${list.length})</button>
@@ -178,19 +198,26 @@ function renderAtt(){
     <button type="button" onclick="attSub='Absent';render()" class="py-2 rounded-xl text-[11px] font-bold ${attSub==='Absent'?'bg-rose-600 text-white':'card text-rose-600'}">Abs (${a})</button>
     <button type="button" onclick="attSub='Leave';render()" class="py-2 rounded-xl text-[11px] font-bold ${attSub==='Leave'?'bg-amber-500 text-white':'card text-amber-600'}">Leave (${l})</button>
   </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${show.length?show.map(s=>{const st=attLoc[s.admNo]||'Present';return`<div class="card p-3 rounded-2xl flex justify-between items-center gap-2"><div><h4 class="font-bold text-sm">${s.name}</h4><p class="text-[10px] text-slate-400">${s.studentClass} • ${s.batches.join(', ')}</p></div><div class="flex bg-slate-100 p-1 rounded-xl gap-1"><button type="button" onclick="attLoc['${s.admNo}']='Present';render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Present'?'bg-emerald-500 text-white':'text-slate-500'}">P</button><button type="button" onclick="attLoc['${s.admNo}']='Absent';render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Absent'?'bg-rose-500 text-white':'text-slate-500'}">A</button><button type="button" onclick="attLoc['${s.admNo}']='Leave';render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Leave'?'bg-amber-500 text-white':'text-slate-500'}">L</button></div></div>`;}).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-xs text-slate-400">No students found.</div>'}</div>`;
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${show.length?show.map(s=>{
+    const st=attLoc[s.admNo]||'Present',rem=attRem[s.admNo]||'';
+    const clickP=attEdit?`attLoc['${s.admNo}']='Present';render()`:`toast('Tap Edit Attendance button first')`;
+    const clickA=attEdit?`attLoc['${s.admNo}']='Absent';render()`:`toast('Tap Edit Attendance button first')`;
+    const clickL=attEdit?`attLoc['${s.admNo}']='Leave';render()`:`toast('Tap Edit Attendance button first')`;
+    return`<div class="card p-3 rounded-2xl space-y-2"><div class="flex justify-between items-center gap-2"><div><h4 class="font-bold text-sm">${s.name}</h4><p class="text-[10px] text-slate-400">${s.studentClass} • ${s.admNo}</p></div><div class="flex bg-slate-100 p-1 rounded-xl gap-1 ${attEdit?'':'opacity-80'}"><button type="button" onclick="${clickP}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Present'?'bg-emerald-500 text-white':'text-slate-500'}">P</button><button type="button" onclick="${clickA}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Absent'?'bg-rose-500 text-white':'text-slate-500'}">A</button><button type="button" onclick="${clickL}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${st==='Leave'?'bg-amber-500 text-white':'text-slate-500'}">L</button></div></div>${st==='Leave'?`<input type="text" value="${rem}" ${attEdit?'':'disabled'} onchange="attRem['${s.admNo}']=this.value" placeholder="Leave reason..." class="w-full border border-amber-200 bg-amber-50/40 rounded-xl px-3 py-1.5 text-xs">`:''}</div>`;
+  }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-xs text-slate-400">No students in this list.</div>'}</div>`;
 }
 async function saveAttNow(){
-  const bn=attB==='ALL'?'General':attB,list=DB.students.filter(s=>s.status==='Active'&&(attB==='ALL'||s.batches.includes(attB)));
-  if(!list.length)return toast('No students',true);load(true);
-  try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:bn,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:''}))}});render();toast('Attendance saved!');}catch(e){toast(e.message,true);}finally{load(false);}
+  const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
+  if(!list.length)return toast('No students in batch',true);load(true);
+  try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:attB,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:attRem[s.admNo]||''}))}});syncAtt();render();toast(`Attendance saved for ${attB}!`);}catch(e){toast(e.message,true);}finally{load(false);}
 }
 
+// BATCHES
 function renderBatches(){
   $('sec-batches').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-bold text-sm">Batches (${DB.batches.length})</h2><button type="button" onclick="openBatchModal(null)" class="c-teal text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow">+ Create Batch</button></div>
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${DB.batches.length?DB.batches.map(b=>{
-    const cnt=DB.students.filter(s=>s.batches.includes(b.name)).length,enc=encodeURIComponent(b.name);
-    return`<div class="card p-4 rounded-2xl space-y-3 border-t-4 border-t-violet-500"><div class="flex justify-between items-start"><div><h3 class="font-bold text-base">${b.name}</h3><p class="text-[11px] text-slate-500">${b.batchClass||''} • ${b.timing||''}</p></div><div class="flex gap-1"><button type="button" onclick="openBatchModal('${b.id}')" class="p-1.5 bg-violet-50 text-violet-600 rounded-lg text-xs"><i class="fa-solid fa-pen"></i></button><button type="button" onclick="delBatch('${b.id}',decodeURIComponent('${enc}'))" class="p-1.5 bg-rose-50 text-rose-600 rounded-lg text-xs"><i class="fa-solid fa-trash"></i></button></div></div><div class="flex justify-between items-center bg-violet-50/70 p-2.5 rounded-xl text-xs font-bold"><span>Students: ${cnt}</span><button type="button" onclick="openBatchStus(decodeURIComponent('${enc}'))" class="text-violet-700">Add / View Students →</button></div></div>`;
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${DB.batches.length?DB.batches.map((b,i)=>{
+    const cnt=DB.students.filter(s=>s.batches.includes(b.name)).length,enc=encodeURIComponent(b.name),th=bThemes[i%bThemes.length];
+    return`<div class="border p-4 rounded-2xl space-y-3 shadow-sm ${th}"><div class="flex justify-between items-start"><div><h3 class="font-extrabold text-base">${b.name}</h3><p class="text-[11px] opacity-80">${b.batchClass||''} • ${b.timing||''}</p></div><div class="flex gap-1"><button type="button" onclick="openBatchModal('${b.id}')" class="p-1.5 bg-white/80 rounded-lg text-xs"><i class="fa-solid fa-pen"></i></button><button type="button" onclick="delBatch('${b.id}',decodeURIComponent('${enc}'))" class="p-1.5 bg-white/80 text-rose-600 rounded-lg text-xs"><i class="fa-solid fa-trash"></i></button></div></div><div class="flex justify-between items-center bg-white/75 p-2.5 rounded-xl text-xs font-bold"><span>Students: ${cnt}</span><button type="button" onclick="openBatchStus(decodeURIComponent('${enc}'))" class="underline">Add / View Students →</button></div></div>`;
   }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-xs text-slate-400">No batches yet. Tap "+ Create Batch"!</div>'}</div>`;
 }
 function openBatchStus(bn){
@@ -207,25 +234,44 @@ async function togStuBat(adm,bn,add){
   load(true);try{DB=await api('editStudent',{payload:{...s,batches:bs}});openBatchStus(bn);render();}catch(e){toast(e.message,true);}finally{load(false);}
 }
 
+// TESTS
+function selectTestBatch(bn){testB=bn;testSub='tests';render();}
 function renderTests(){
-  const list=DB.tests.filter(t=>testB==='ALL'||t.batch===testB);
-  $('sec-tests').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-bold text-sm">Batch-Wise Tests</h2><button type="button" onclick="openTestModal()" class="c-purple text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow">+ Add Test</button></div>
-  ${batchPills(testB,'testB')}
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${list.length?list.map(t=>{const ms=DB.testMarks.filter(m=>m.testId===t.testId),avg=ms.length?Math.round(ms.reduce((a,b)=>a+(b.obtained/t.maxMarks)*100,0)/ms.length):0;return`<div onclick="openTestDet('${t.testId}')" class="card p-4 rounded-2xl cursor-pointer space-y-2 border-t-4 border-t-purple-500"><div class="flex justify-between text-[10px] font-bold"><span class="bg-purple-50 text-purple-700 px-2 py-0.5 rounded">${t.batch} • ${t.subject}</span><span class="text-slate-400">${t.testDate}</span></div><h3 class="font-bold text-sm">${t.testName}</h3><div class="flex justify-between text-xs pt-2 border-t"><span>${ms.length} Students</span><b class="text-purple-600">Avg ${avg}% →</b></div></div>`;}).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-xs text-slate-400">No tests yet.</div>'}</div>`;
+  if(!testB){
+    $('sec-tests').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-bold text-sm">Select Batch for Tests</h2><button type="button" onclick="openTestModal()" class="c-purple text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow">+ Add Test</button></div>
+    ${renderBatchCards('selectTestBatch',(b,cnt)=>{const tCnt=DB.tests.filter(t=>t.batch===b.name).length;return`${tCnt} Tests • ${cnt} Students →`;})}`;
+    return;
+  }
+  const tList=DB.tests.filter(t=>t.batch===testB||t.batch==='ALL'),sList=DB.students.filter(s=>s.batches.includes(testB));
+  $('sec-tests').innerHTML=`
+  <div class="flex justify-between items-center"><button type="button" onclick="testB=null;render()" class="text-xs font-bold bg-white border px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-bold text-sm text-purple-700">${testB}</h2><button type="button" onclick="openTestModal('${encodeURIComponent(testB)}')" class="c-purple text-white px-3 py-1.5 rounded-xl text-xs font-bold">+ Test</button></div>
+  <div class="grid grid-cols-2 gap-2">
+    <button type="button" onclick="testSub='tests';render()" class="py-2 rounded-xl text-xs font-bold ${testSub==='tests'?'c-purple text-white shadow':'card text-purple-700'}">All Tests (${tList.length})</button>
+    <button type="button" onclick="testSub='students';render()" class="py-2 rounded-xl text-xs font-bold ${testSub==='students'?'top-grad text-white shadow':'card text-violet-700'}">Student Reports (${sList.length})</button>
+  </div>
+  ${testSub==='tests'?`<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${tList.length?tList.map(t=>{const ms=DB.testMarks.filter(m=>m.testId===t.testId),avg=ms.length?Math.round(ms.reduce((a,b)=>a+(b.obtained/t.maxMarks)*100,0)/ms.length):0;return`<div onclick="openTestDet('${t.testId}')" class="card p-4 rounded-2xl cursor-pointer space-y-2 border-t-4 border-t-purple-500"><div class="flex justify-between text-[10px] font-bold"><span class="bg-purple-50 text-purple-700 px-2 py-0.5 rounded">${t.subject}</span><span class="text-slate-400">${t.testDate}</span></div><h3 class="font-bold text-sm">${t.testName}</h3><div class="flex justify-between text-xs pt-2 border-t"><span>${ms.length} Students</span><b class="text-purple-600">Avg ${avg}% →</b></div></div>`;}).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-xs text-slate-400">No tests in this batch yet.</div>'}</div>`
+  :`<div class="space-y-2">${sList.length?sList.map(s=>{const ms=DB.testMarks.filter(m=>m.admNo===s.admNo);return`<div onclick="openStudentTestReport('${s.admNo}')" class="card p-3.5 rounded-2xl flex justify-between items-center cursor-pointer hover:border-purple-400"><div><h4 class="font-bold text-sm">${s.name}</h4><p class="text-[11px] text-slate-500">${ms.length} Tests Taken</p></div><span class="text-xs font-bold text-purple-600">View Report →</span></div>`;}).join(''):'<div class="card p-8 rounded-2xl text-center text-xs text-slate-400">No students in batch.</div>'}</div>`}`;
+}
+
+function openStudentTestReport(admNo){
+  const s=DB.students.find(x=>x.admNo===admNo);if(!s)return;
+  const ms=DB.testMarks.filter(m=>m.admNo===admNo).slice().sort((a,b)=>a.testDate.localeCompare(b.testDate));
+  $('td-title').innerText=`${s.name} — Test Report`;
+  $('td-meta').innerText=`${s.admNo} • ${s.studentClass} • ${ms.length} Tests`;
+  $('td-del').classList.add('hidden');
+  $('td-body').innerHTML=ms.length?ms.map(m=>{
+    const pct=Math.round((m.obtained/m.maxMarks)*100),pass=m.obtained>=m.passingMarks;
+    return`<div class="p-2.5 border rounded-xl flex justify-between items-center text-xs"><div><b>${m.testName}</b> (${m.subject})<p class="text-[10px] text-slate-400">${m.testDate}</p></div><div><b>${m.obtained}/${m.maxMarks} (${pct}%)</b> <span class="ml-1 font-bold ${pass?'text-emerald-600':'text-rose-600'}">${pass?'PASS':'FAIL'}</span></div></div>`;
+  }).join(''):'<p class="p-6 text-center text-xs text-slate-400">No tests recorded for this student yet.</p>';
+  openM('modal-test-det');
 }
 
 function renderReports(){
-  const d=new Date(),cy=d.getFullYear(),ly=cy-1,cm=curYM();
-  const lmD=new Date(d.getFullYear(),d.getMonth()-1,1),lm=lmD.getFullYear()+'-'+String(lmD.getMonth()+1).padStart(2,'0');
-  const admCM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(cm)).length;
-  const admLM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(lm)).length;
-  const admCY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(cy))).length;
-  const admLY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(ly))).length;
-  const feeCM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(cm)).reduce((a,b)=>a+b.amount,0);
-  const feeLM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(lm)).reduce((a,b)=>a+b.amount,0);
-  const feeCY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(cy))).reduce((a,b)=>a+b.amount,0);
-  const feeLY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(ly))).reduce((a,b)=>a+b.amount,0);
-
+  const d=new Date(),cy=d.getFullYear(),ly=cy-1,cm=curYM(),lmD=new Date(d.getFullYear(),d.getMonth()-1,1),lm=lmD.getFullYear()+'-'+String(lmD.getMonth()+1).padStart(2,'0');
+  const admCM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(cm)).length,admLM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(lm)).length;
+  const admCY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(cy))).length,admLY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(ly))).length;
+  const feeCM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(cm)).reduce((a,b)=>a+b.amount,0),feeLM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(lm)).reduce((a,b)=>a+b.amount,0);
+  const feeCY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(cy))).reduce((a,b)=>a+b.amount,0),feeLY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(ly))).reduce((a,b)=>a+b.amount,0);
   $('sec-reports').innerHTML=`
   <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
     <div class="card p-4 rounded-2xl space-y-3"><h3 class="font-bold text-sm text-indigo-800">Admissions Report</h3><div class="grid grid-cols-2 gap-2.5 text-center text-xs"><div class="bg-indigo-50 p-3 rounded-xl"><p class="text-indigo-600 font-bold">THIS MONTH</p><b class="text-xl text-indigo-700">${admCM}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST MONTH</p><b class="text-xl">${admLM}</b></div><div class="bg-violet-50 p-3 rounded-xl"><p class="text-violet-600 font-bold">THIS YEAR (${cy})</p><b class="text-xl text-violet-700">${admCY}</b></div><div class="bg-slate-50 p-3 rounded-xl"><p class="text-slate-400 font-bold">LAST YEAR (${ly})</p><b class="text-xl">${admLY}</b></div></div></div>
@@ -234,6 +280,7 @@ function renderReports(){
   <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-bold text-sm">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-1.5 border-b text-xs"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.batches.includes(b.name)).length} Students</b></div>`).join('')||'<p class="text-xs text-slate-400">No batches.</p>'}</div>`;
 }
 
+// CRUD HANDLERS
 function openStudentModal(adm,preBatch=''){
   const s=adm?DB.students.find(x=>x.admNo===adm):null;
   $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
@@ -275,9 +322,10 @@ async function saveFeeForm(e){
   try{DB=await api('recordFee',{payload:{admNo:adm,studentName:s?s.name:'',feeMonth:$('f-fee-month').value,paymentDate:$('f-fee-date').value,amount:$('f-fee-amount').value,mode:$('f-fee-mode').value}});render();toast('Fee saved!');}catch(err){toast(err.message,true);}finally{load(false);}
 }
 
-function openTestModal(){
+function openTestModal(encPre=''){
   if(!DB.students.length)return toast('Add student first',true);
   $('f-test-batch').innerHTML='<option value="ALL">All Batches</option>'+DB.batches.map(b=>`<option value="${b.name}">${b.name}</option>`).join('');
+  if(encPre)$('f-test-batch').value=decodeURIComponent(encPre);
   $('f-test-date').value=today();renderTestMarksInp();openM('modal-test');
 }
 function renderTestMarksInp(){
@@ -293,7 +341,8 @@ function openTestDet(tid){
   const t=DB.tests.find(x=>x.testId===tid);if(!t)return;
   const ms=DB.testMarks.filter(m=>m.testId===tid).sort((a,b)=>b.obtained-a.obtained);
   $('td-title').innerText=`${t.testName} (${t.subject})`;$('td-meta').innerText=`${t.testDate} • ${t.batch} • Max: ${t.maxMarks}`;
-  $('td-body').innerHTML=ms.map((m,i)=>`<div class="p-2.5 border rounded-xl flex justify-between text-xs"><div><b class="mr-1">#${i+1}</b>${m.studentName}</div><div><b>${m.obtained}/${t.maxMarks}</b> (${Math.round((m.obtained/t.maxMarks)*100)}%) <span class="ml-1 font-bold ${m.obtained>=t.passingMarks?'text-emerald-600':'text-rose-600'}">${m.obtained>=t.passingMarks?'PASS':'FAIL'}</span></div></div>`).join('');
+  $('td-del').classList.remove('hidden');
+  $('td-body').innerHTML=ms.map((m,i)=>`<div onclick="openStudentTestReport('${m.admNo}')" class="p-2.5 border rounded-xl flex justify-between text-xs cursor-pointer hover:bg-slate-50"><div><b class="mr-1">#${i+1}</b>${m.studentName}</div><div><b>${m.obtained}/${t.maxMarks}</b> (${Math.round((m.obtained/t.maxMarks)*100)}%) <span class="ml-1 font-bold ${m.obtained>=t.passingMarks?'text-emerald-600':'text-rose-600'}">${m.obtained>=t.passingMarks?'PASS':'FAIL'}</span></div></div>`).join('');
   $('td-del').onclick=async()=>{if(!confirm('Delete test?'))return;closeM('modal-test-det');load(true);try{DB=await api('deleteTest',{testId:tid});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}};
   openM('modal-test-det');
 }
