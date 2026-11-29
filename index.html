@@ -139,4 +139,46 @@
   </div>
 </div>
 
-<div id="modal-fee" class="fixed inset-0 z-50 hidden
+<div id="modal-fee" class="fixed inset-0 z-50 hidden mbg flex items-start pt-10 justify-center p-3">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
+    <div class="px-4 py-3 c-green text-white flex justify-between items-center"><h3 class="font-bold text-sm">Collect Fee</h3><button type="button" onclick="closeM('modal-fee')"><i class="fa-solid fa-xmark"></i></button></div>
+    <form onsubmit="saveFeeForm(event)" class="p-4 space-y-3 text-xs">
+      <div><label class="font-semibold text-slate-500">Student *</label><select id="f-fee-admno" required onchange="updateFeeHint()" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm bg-white"></select></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="font-semibold text-slate-500">Month *</label><input type="month" id="f-fee-month" required onchange="updateFeeHint()" class="w-full border rounded-xl px-2 py-2 mt-1"></div>
+        <div><label class="font-semibold text-slate-500">Date *</label><input type="date" id="f-fee-date" required class="w-full border rounded-xl px-2 py-2 mt-1"></div>
+      </div>
+      <div id="f-fee-hint" class="bg-emerald-50 border border-emerald-200 p-2 rounded-xl font-semibold text-emerald-900"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="font-semibold text-slate-500">Amount (₹) *</label><input type="number" id="f-fee-amount" required min="1" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm font-bold"></div>
+        <div><label class="font-semibold text-slate-500">Mode</label><select id="f-fee-mode" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm bg-white"><option>Cash</option><option>UPI</option></select></div>
+      </div>
+      <button type="submit" class="w-full c-green text-white font-bold py-2.5 rounded-xl">Save Fee</button>
+    </form>
+  </div>
+</div>
+
+<div id="modal-test" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3 c-purple text-white flex justify-between items-center"><h3 class="font-bold text-sm">Add Test & Marks</h3><button type="button" onclick="closeM('modal-test')"><i class="fa-solid fa-xmark"></i></button></div>
+    <form onsubmit="saveTestForm(event)" class="p-4 space-y-2.5 text-xs overflow-y-auto">
+      <div class="grid grid-cols-2 gap-2"><input type="text" id="f-test-name" required placeholder="Test Name *" class="border rounded-xl px-3 py-2 text-sm"><input type="text" id="f-test-sub" required placeholder="Subject *" class="border rounded-xl px-3 py-2 text-sm"></div>
+      <div class="grid grid-cols-2 gap-2"><select id="f-test-batch" onchange="renderTestMarksInp()" class="border rounded-xl px-2 py-2 bg-white font-bold"></select><input type="date" id="f-test-date" required class="border rounded-xl px-2 py-2"></div>
+      <div class="grid grid-cols-2 gap-2"><input type="number" id="f-test-max" required value="100" min="1" placeholder="Max Marks" class="border rounded-xl px-3 py-2 font-bold"><input type="number" id="f-test-pass" required value="35" min="0" placeholder="Pass Marks" class="border rounded-xl px-3 py-2 font-bold"></div>
+      <div id="f-test-marks" class="border rounded-xl divide-y max-h-48 overflow-y-auto p-1"></div>
+      <button type="submit" class="w-full c-purple text-white font-bold py-2.5 rounded-xl">Save Test</button>
+    </form>
+  </div>
+</div>
+
+<div id="modal-test-det" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3 c-purple text-white flex justify-between items-center"><div><h3 id="td-title" class="font-bold text-sm">Test Marks</h3><p id="td-meta" class="text-[11px] text-purple-100"></p></div><button type="button" onclick="closeM('modal-test-det')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div id="td-body" class="p-4 overflow-y-auto space-y-2"></div>
+    <div class="p-3 bg-slate-50 border-t text-right"><button type="button" id="td-del" class="text-xs font-bold text-rose-600">Delete Test</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
