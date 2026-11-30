@@ -7,175 +7,191 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <style>
-  html,body{font-family:system-ui,-apple-system,sans-serif;background:#f5f7ff;color:#1e293b;max-width:100%;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+  html,body{font-family:system-ui,-apple-system,sans-serif;background:#eef2ff;color:#0f172a;max-width:100%;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
   .hidden{display:none!important}
   .top-grad{background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 60%,#9333ea 100%)}
-  .c-blue{background:linear-gradient(135deg,#2563eb,#4f46e5)}
-  .c-green{background:linear-gradient(135deg,#059669,#10b981)}
-  .c-rose{background:linear-gradient(135deg,#e11d48,#f97316)}
+  .c-blue{background:linear-gradient(135deg,#2563eb,#4f46e5);border:2px solid #0f172a}
+  .c-green{background:linear-gradient(135deg,#059669,#10b981);border:2px solid #0f172a}
+  .c-rose{background:linear-gradient(135deg,#e11d48,#f97316);border:2px solid #0f172a}
   .c-teal{background:linear-gradient(135deg,#0d9488,#06b6d4)}
   .c-purple{background:linear-gradient(135deg,#7c3aed,#c026d3)}
-  .card{background:#fff;border:1px solid #e2e8f0;box-shadow:0 2px 8px rgba(79,70,229,.06)}
-  .mbg{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)}
-  .tab-on{color:#6d28d9;border-bottom:3px solid #6d28d9;font-weight:700}
+  .card{background:#fff;border:2px solid #1e293b;box-shadow:0 3px 0 rgba(15,23,42,.12)}
+  .inp{width:100%;border:2px solid #334155;border-radius:0.75rem;padding:0.65rem 0.85rem;font-size:1rem;font-weight:600;background:#fff;color:#0f172a;outline:none}
+  .inp:focus{border-color:#4f46e5}
+  .lbl{display:block;font-size:0.875rem;font-weight:700;color:#1e293b;margin-bottom:0.25rem}
+  .mbg{background:rgba(15,23,42,.6);backdrop-filter:blur(3px)}
+  .tab-on{color:#6d28d9;border-bottom:3px solid #6d28d9;font-weight:800}
 </style>
 </head>
-<body class="pb-20 md:pb-8">
+<body class="pb-24 md:pb-10 text-base">
 
 <div id="loader" class="fixed inset-0 z-50 hidden flex-col items-center justify-center bg-white/85">
-  <div class="w-9 h-9 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin"></div>
-  <p class="mt-2 text-xs font-bold text-violet-700">Syncing...</p>
+  <div class="w-10 h-10 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin"></div>
+  <p class="mt-2 text-sm font-bold text-violet-800">Syncing...</p>
 </div>
 
 <div id="toast" class="fixed top-3 left-3 right-3 sm:left-auto sm:right-4 z-50 hidden">
-  <div class="flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-xs font-medium">
+  <div class="flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-semibold border-2 border-white/20">
     <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i><span id="toast-msg">Done</span>
   </div>
 </div>
 
-<header class="top-grad text-white sticky top-0 z-30 shadow-md">
+<header class="top-grad text-white sticky top-0 z-30 shadow-md border-b-2 border-slate-900">
   <div class="max-w-5xl mx-auto px-3.5 py-3 flex items-center justify-between gap-2">
     <div onclick="navTo('dashboard')" class="flex items-center gap-2.5 cursor-pointer min-w-0">
-      <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fa-solid fa-graduation-cap text-amber-300"></i></div>
-      <div class="min-w-0"><h1 class="text-sm sm:text-base font-extrabold truncate">AK Learning Hub</h1><p class="text-[10px] text-violet-100">Tuition Management</p></div>
+      <div class="w-10 h-10 rounded-xl bg-white/20 border border-white/40 flex items-center justify-center shrink-0"><i class="fa-solid fa-graduation-cap text-amber-300 text-lg"></i></div>
+      <div class="min-w-0"><h1 class="text-base sm:text-lg font-extrabold truncate">AK Learning Hub</h1><p class="text-xs text-violet-100 font-medium">Tuition Management</p></div>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
-      <button type="button" onclick="openStudentModal(null)" class="bg-white text-violet-700 px-2.5 py-1.5 rounded-xl text-xs font-extrabold shadow-sm">+ Student</button>
-      <button type="button" onclick="openFeeModal('')" class="bg-emerald-400 text-emerald-950 px-2.5 py-1.5 rounded-xl text-xs font-extrabold shadow-sm">₹ Fee</button>
-      <button type="button" onclick="openConnectModal()" class="bg-white/20 p-2 rounded-xl text-xs" title="Sheet Link"><i class="fa-solid fa-gear"></i></button>
+      <button type="button" onclick="openStudentModal(null)" class="bg-white text-violet-800 border-2 border-slate-900 px-3 py-1.5 rounded-xl text-sm font-extrabold">+ Student</button>
+      <button type="button" onclick="openFeeModal('')" class="bg-emerald-400 text-slate-900 border-2 border-slate-900 px-3 py-1.5 rounded-xl text-sm font-extrabold">₹ Fee</button>
+      <button type="button" onclick="openConnectModal()" class="bg-white/20 border border-white/40 p-2.5 rounded-xl text-sm" title="Sheet Link"><i class="fa-solid fa-gear"></i></button>
     </div>
   </div>
-  <div class="hidden md:block bg-white text-slate-600 border-b">
-    <div class="max-w-5xl mx-auto px-4 flex gap-6 text-sm font-semibold">
-      <button type="button" onclick="navTo('dashboard')" id="dtab-dashboard" class="py-2.5 tab-on">Dashboard</button>
-      <button type="button" onclick="navTo('fees')" id="dtab-fees" class="py-2.5">Fees</button>
-      <button type="button" onclick="navTo('attendance')" id="dtab-attendance" class="py-2.5">Attendance</button>
-      <button type="button" onclick="navTo('batches')" id="dtab-batches" class="py-2.5">Batches</button>
-      <button type="button" onclick="navTo('tests')" id="dtab-tests" class="py-2.5">Tests</button>
-      <button type="button" onclick="navTo('reports')" id="dtab-reports" class="py-2.5">Reports</button>
+  <div class="hidden md:block bg-white text-slate-700 border-b-2 border-slate-900">
+    <div class="max-w-5xl mx-auto px-4 flex gap-6 text-base font-bold">
+      <button type="button" onclick="navTo('dashboard')" id="dtab-dashboard" class="py-3 tab-on">Dashboard</button>
+      <button type="button" onclick="navTo('fees')" id="dtab-fees" class="py-3">Fees</button>
+      <button type="button" onclick="navTo('attendance')" id="dtab-attendance" class="py-3">Attendance</button>
+      <button type="button" onclick="navTo('batches')" id="dtab-batches" class="py-3">Batches</button>
+      <button type="button" onclick="navTo('tests')" id="dtab-tests" class="py-3">Tests</button>
+      <button type="button" onclick="navTo('reports')" id="dtab-reports" class="py-3">Reports</button>
     </div>
   </div>
 </header>
 
 <main class="max-w-5xl mx-auto px-3 py-4 space-y-4">
   <section id="sec-dashboard" class="space-y-4"></section>
-  <section id="sec-fees" class="hidden space-y-3.5"></section>
-  <section id="sec-attendance" class="hidden space-y-3.5"></section>
-  <section id="sec-batches" class="hidden space-y-3.5"></section>
-  <section id="sec-tests" class="hidden space-y-3.5"></section>
-  <section id="sec-reports" class="hidden space-y-3.5"></section>
+  <section id="sec-fees" class="hidden space-y-4"></section>
+  <section id="sec-attendance" class="hidden space-y-4"></section>
+  <section id="sec-batches" class="hidden space-y-4"></section>
+  <section id="sec-tests" class="hidden space-y-4"></section>
+  <section id="sec-reports" class="hidden space-y-4"></section>
 </main>
 
-<nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t grid grid-cols-6 py-1.5 px-1 z-30 shadow-[0_-4px_12px_rgba(79,70,229,0.08)]">
-  <button type="button" onclick="navTo('dashboard')" id="mtab-dashboard" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-bold text-violet-700 bg-violet-50"><i class="fa-solid fa-house text-xs mb-0.5"></i><span>Home</span></button>
-  <button type="button" onclick="navTo('fees')" id="mtab-fees" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-indian-rupee-sign text-xs mb-0.5"></i><span>Fees</span></button>
-  <button type="button" onclick="navTo('attendance')" id="mtab-attendance" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-calendar-check text-xs mb-0.5"></i><span>Attend</span></button>
-  <button type="button" onclick="navTo('batches')" id="mtab-batches" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-layer-group text-xs mb-0.5"></i><span>Batches</span></button>
-  <button type="button" onclick="navTo('tests')" id="mtab-tests" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-file-pen text-xs mb-0.5"></i><span>Tests</span></button>
-  <button type="button" onclick="navTo('reports')" id="mtab-reports" class="flex flex-col items-center py-1 rounded-xl text-[9px] font-semibold text-slate-400"><i class="fa-solid fa-chart-simple text-xs mb-0.5"></i><span>Reports</span></button>
+<nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t-2 border-slate-900 grid grid-cols-6 py-1.5 px-1 z-30">
+  <button type="button" onclick="navTo('dashboard')" id="mtab-dashboard" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-extrabold text-violet-800 bg-violet-100"><i class="fa-solid fa-house text-sm mb-0.5"></i><span>Home</span></button>
+  <button type="button" onclick="navTo('fees')" id="mtab-fees" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-bold text-slate-500"><i class="fa-solid fa-indian-rupee-sign text-sm mb-0.5"></i><span>Fees</span></button>
+  <button type="button" onclick="navTo('attendance')" id="mtab-attendance" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-bold text-slate-500"><i class="fa-solid fa-calendar-check text-sm mb-0.5"></i><span>Attend</span></button>
+  <button type="button" onclick="navTo('batches')" id="mtab-batches" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-bold text-slate-500"><i class="fa-solid fa-layer-group text-sm mb-0.5"></i><span>Batches</span></button>
+  <button type="button" onclick="navTo('tests')" id="mtab-tests" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-bold text-slate-500"><i class="fa-solid fa-file-pen text-sm mb-0.5"></i><span>Tests</span></button>
+  <button type="button" onclick="navTo('reports')" id="mtab-reports" class="flex flex-col items-center py-1 rounded-xl text-[10px] font-bold text-slate-500"><i class="fa-solid fa-chart-simple text-sm mb-0.5"></i><span>Reports</span></button>
 </nav>
 
-<div id="modal-connect" class="fixed inset-0 z-50 hidden mbg flex items-start pt-12 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-    <div class="px-4 py-3 top-grad text-white flex justify-between items-center"><h3 class="font-bold text-sm">Connect Google Sheet</h3><button type="button" onclick="closeM('modal-connect')"><i class="fa-solid fa-xmark"></i></button></div>
-    <div class="p-4 space-y-3 text-xs">
-      <p class="text-slate-500">Paste your Google Apps Script Web App URL (<b>/exec</b>):</p>
-      <input type="url" id="inp-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border rounded-xl px-3 py-2">
-      <button type="button" onclick="saveUrlConnect()" class="w-full top-grad text-white font-bold py-2.5 rounded-xl">Connect & Save</button>
+<div id="modal-connect" class="fixed inset-0 z-50 hidden mbg flex items-start pt-10 justify-center p-3">
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-sm overflow-hidden">
+    <div class="px-4 py-3.5 top-grad text-white flex justify-between items-center border-b-2 border-slate-900"><h3 class="font-extrabold text-base">Connect Google Sheet</h3><button type="button" onclick="closeM('modal-connect')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <div class="p-4 space-y-3">
+      <p class="text-sm font-medium text-slate-700">Paste your Google Apps Script Web App URL (<b>/exec</b>):</p>
+      <input type="url" id="inp-url" placeholder="https://script.google.com/macros/s/.../exec" class="inp">
+      <button type="button" onclick="saveUrlConnect()" class="w-full top-grad text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Connect & Save</button>
     </div>
   </div>
 </div>
 
-<div id="modal-student" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3 overflow-y-auto">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[88vh] overflow-y-auto">
-    <div class="px-4 py-3 top-grad text-white flex justify-between items-center sticky top-0"><h3 id="stu-m-title" class="font-bold text-sm">Add Student</h3><button type="button" onclick="closeM('modal-student')"><i class="fa-solid fa-xmark"></i></button></div>
-    <form onsubmit="saveStudentForm(event)" class="p-4 space-y-2.5 text-xs">
+<div id="modal-student" class="fixed inset-0 z-50 hidden mbg flex items-start pt-5 justify-center p-3 overflow-y-auto">
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div class="px-4 py-3.5 top-grad text-white flex justify-between items-center sticky top-0 border-b-2 border-slate-900"><h3 id="stu-m-title" class="font-extrabold text-base">Add Student</h3><button type="button" onclick="closeM('modal-student')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <form onsubmit="saveStudentForm(event)" class="p-4 space-y-3">
       <input type="hidden" id="f-stu-admno">
-      <div><label class="font-semibold text-slate-500">Student Name *</label><input type="text" id="f-stu-name" required class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Class *</label><input type="text" id="f-stu-class" required placeholder="10th" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
-        <div><label class="font-semibold text-slate-500">Monthly Fee (₹) *</label><input type="number" id="f-stu-fee" required min="0" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm font-bold"></div>
+      <div><label class="lbl">Student Name *</label><input type="text" id="f-stu-name" required class="inp"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Class *</label><input type="text" id="f-stu-class" required placeholder="10th" class="inp"></div>
+        <div><label class="lbl">Monthly Fee (₹) *</label><input type="number" id="f-stu-fee" required min="0" class="inp"></div>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Father Name</label><input type="text" id="f-stu-father" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
-        <div><label class="font-semibold text-slate-500">Parent Phone *</label><input type="tel" id="f-stu-pphone" required class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Father Name</label><input type="text" id="f-stu-father" class="inp"></div>
+        <div><label class="lbl">Father Phone *</label><input type="tel" id="f-stu-pphone" required class="inp"></div>
       </div>
-      <div><label class="font-semibold text-slate-500">Assign Batches</label><div id="f-stu-batches" class="flex flex-wrap gap-1.5 mt-1 p-2 bg-violet-50/60 rounded-xl border border-violet-100"></div></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Joining Date *</label><input type="date" id="f-stu-jdate" required class="w-full border rounded-xl px-2 py-2 mt-1"></div>
-        <div><label class="font-semibold text-slate-500">Status</label><select id="f-stu-status" class="w-full border rounded-xl px-2 py-2 mt-1 bg-white font-semibold"><option>Active</option><option>Left</option></select></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Mother Name <span class="text-xs font-normal text-slate-500">(Optional)</span></label><input type="text" id="f-stu-mother" class="inp"></div>
+        <div><label class="lbl">Mother Phone <span class="text-xs font-normal text-slate-500">(Optional)</span></label><input type="tel" id="f-stu-mphone" class="inp"></div>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Leaving Date</label><input type="date" id="f-stu-ldate" class="w-full border rounded-xl px-2 py-2 mt-1"></div>
-        <div><label class="font-semibold text-slate-500">Address</label><input type="text" id="f-stu-addr" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
+      <div><label class="lbl">Assign Batches</label><div id="f-stu-batches" class="flex flex-wrap gap-2 p-2.5 bg-violet-100/70 rounded-xl border-2 border-slate-800 text-sm font-bold"></div></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Joining Date *</label><input type="date" id="f-stu-jdate" required class="inp text-sm"></div>
+        <div><label class="lbl">Status</label><select id="f-stu-status" class="inp text-sm"><option>Active</option><option>Left</option></select></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Leaving Date</label><input type="date" id="f-stu-ldate" class="inp text-sm"></div>
+        <div><label class="lbl">Address</label><input type="text" id="f-stu-addr" class="inp"></div>
       </div>
       <div class="flex gap-2 pt-1">
-        <button type="submit" class="flex-1 top-grad text-white font-bold py-2.5 rounded-xl">Save</button>
-        <button type="button" id="f-stu-del" class="hidden px-4 bg-rose-50 text-rose-600 font-bold py-2.5 rounded-xl">Delete</button>
+        <button type="submit" class="flex-1 top-grad text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Save Student</button>
+        <button type="button" id="f-stu-del" class="hidden px-4 bg-rose-100 text-rose-700 font-extrabold py-3 rounded-xl text-sm border-2 border-slate-900">Delete</button>
       </div>
     </form>
   </div>
 </div>
 
 <div id="modal-batch" class="fixed inset-0 z-50 hidden mbg flex items-start pt-10 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-    <div class="px-4 py-3 c-teal text-white flex justify-between items-center"><h3 id="bat-m-title" class="font-bold text-sm">Create Batch</h3><button type="button" onclick="closeM('modal-batch')"><i class="fa-solid fa-xmark"></i></button></div>
-    <form onsubmit="saveBatchForm(event)" class="p-4 space-y-3 text-xs">
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-sm overflow-hidden">
+    <div class="px-4 py-3.5 c-teal text-white flex justify-between items-center border-b-2 border-slate-900"><h3 id="bat-m-title" class="font-extrabold text-base">Create Batch</h3><button type="button" onclick="closeM('modal-batch')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <form onsubmit="saveBatchForm(event)" class="p-4 space-y-3">
       <input type="hidden" id="f-bat-id"><input type="hidden" id="f-bat-old">
-      <div><label class="font-semibold text-slate-500">Batch Name *</label><input type="text" id="f-bat-name" required placeholder="e.g., Batch 1" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Class</label><input type="text" id="f-bat-class" placeholder="10th" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
-        <div><label class="font-semibold text-slate-500">Timing</label><input type="text" id="f-bat-time" placeholder="4 PM - 5 PM" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm"></div>
+      <div><label class="lbl">Batch Name *</label><input type="text" id="f-bat-name" required placeholder="e.g., Batch 1" class="inp"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Class</label><input type="text" id="f-bat-class" placeholder="10th" class="inp"></div>
+        <div><label class="lbl">Timing</label><input type="text" id="f-bat-time" placeholder="4 PM - 5 PM" class="inp"></div>
       </div>
-      <button type="submit" class="w-full c-teal text-white font-bold py-2.5 rounded-xl">Save Batch</button>
+      <button type="submit" class="w-full c-teal text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Save Batch</button>
     </form>
   </div>
 </div>
 
 <div id="modal-batch-stus" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
-    <div class="px-4 py-3 c-blue text-white flex justify-between items-center"><h3 id="mbs-title" class="font-bold text-sm">Batch Students</h3><button type="button" onclick="closeM('modal-batch-stus')"><i class="fa-solid fa-xmark"></i></button></div>
-    <div id="mbs-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-md max-h-[86vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3.5 c-blue text-white flex justify-between items-center border-b-2 border-slate-900"><h3 id="mbs-title" class="font-extrabold text-base">Batch Students</h3><button type="button" onclick="closeM('modal-batch-stus')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <div id="mbs-body" class="p-4 overflow-y-auto space-y-3 text-sm"></div>
   </div>
 </div>
 
-<div id="modal-fee" class="fixed inset-0 z-50 hidden mbg flex items-start pt-10 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-    <div class="px-4 py-3 c-green text-white flex justify-between items-center"><h3 class="font-bold text-sm">Collect Fee</h3><button type="button" onclick="closeM('modal-fee')"><i class="fa-solid fa-xmark"></i></button></div>
-    <form onsubmit="saveFeeForm(event)" class="p-4 space-y-3 text-xs">
-      <div><label class="font-semibold text-slate-500">Student *</label><select id="f-fee-admno" required onchange="updateFeeHint()" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm bg-white"></select></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Month *</label><input type="month" id="f-fee-month" required onchange="updateFeeHint()" class="w-full border rounded-xl px-2 py-2 mt-1"></div>
-        <div><label class="font-semibold text-slate-500">Date *</label><input type="date" id="f-fee-date" required class="w-full border rounded-xl px-2 py-2 mt-1"></div>
+<div id="modal-fee" class="fixed inset-0 z-50 hidden mbg flex items-start pt-8 justify-center p-3">
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-sm overflow-hidden">
+    <div class="px-4 py-3.5 c-green text-white flex justify-between items-center border-b-2 border-slate-900"><h3 class="font-extrabold text-base">Collect Fee</h3><button type="button" onclick="closeM('modal-fee')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <form onsubmit="saveFeeForm(event)" class="p-4 space-y-3">
+      <div><label class="lbl">Student *</label><select id="f-fee-admno" required onchange="updateFeeHint()" class="inp"></select></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Month *</label><input type="month" id="f-fee-month" required onchange="updateFeeHint()" class="inp text-sm"></div>
+        <div><label class="lbl">Date *</label><input type="date" id="f-fee-date" required class="inp text-sm"></div>
       </div>
-      <div id="f-fee-hint" class="bg-emerald-50 border border-emerald-200 p-2 rounded-xl font-semibold text-emerald-900"></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-500">Amount (₹) *</label><input type="number" id="f-fee-amount" required min="1" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm font-bold"></div>
-        <div><label class="font-semibold text-slate-500">Mode</label><select id="f-fee-mode" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm bg-white"><option>Cash</option><option>UPI</option></select></div>
+      <div id="f-fee-hint" class="bg-emerald-100 border-2 border-slate-800 p-2.5 rounded-xl text-sm font-bold text-emerald-950"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Amount (₹) *</label><input type="number" id="f-fee-amount" required min="1" class="inp"></div>
+        <div><label class="lbl">Mode</label><select id="f-fee-mode" class="inp"><option>Cash</option><option>UPI</option></select></div>
       </div>
-      <button type="submit" class="w-full c-green text-white font-bold py-2.5 rounded-xl">Save Fee</button>
+      <button type="submit" class="w-full c-green text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Save Fee</button>
     </form>
   </div>
 </div>
 
-<div id="modal-test" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
-    <div class="px-4 py-3 c-purple text-white flex justify-between items-center"><h3 class="font-bold text-sm">Add Test & Marks</h3><button type="button" onclick="closeM('modal-test')"><i class="fa-solid fa-xmark"></i></button></div>
-    <form onsubmit="saveTestForm(event)" class="p-4 space-y-2.5 text-xs overflow-y-auto">
-      <div class="grid grid-cols-2 gap-2"><input type="text" id="f-test-name" required placeholder="Test Name *" class="border rounded-xl px-3 py-2 text-sm"><input type="text" id="f-test-sub" required placeholder="Subject *" class="border rounded-xl px-3 py-2 text-sm"></div>
-      <div class="grid grid-cols-2 gap-2"><select id="f-test-batch" onchange="renderTestMarksInp()" class="border rounded-xl px-2 py-2 bg-white font-bold"></select><input type="date" id="f-test-date" required class="border rounded-xl px-2 py-2"></div>
-      <div class="grid grid-cols-2 gap-2"><input type="number" id="f-test-max" required value="100" min="1" placeholder="Max Marks" class="border rounded-xl px-3 py-2 font-bold"><input type="number" id="f-test-pass" required value="35" min="0" placeholder="Pass Marks" class="border rounded-xl px-3 py-2 font-bold"></div>
-      <div id="f-test-marks" class="border rounded-xl divide-y max-h-48 overflow-y-auto p-1"></div>
-      <button type="submit" class="w-full c-purple text-white font-bold py-2.5 rounded-xl">Save Test</button>
+<div id="modal-test" class="fixed inset-0 z-50 hidden mbg flex items-start pt-5 justify-center p-3">
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3.5 c-purple text-white flex justify-between items-center border-b-2 border-slate-900"><h3 class="font-extrabold text-base">Add Test & Marks</h3><button type="button" onclick="closeM('modal-test')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <form onsubmit="saveTestForm(event)" class="p-4 space-y-3 overflow-y-auto">
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Test Name *</label><input type="text" id="f-test-name" required placeholder="Unit Test 1" class="inp"></div>
+        <div><label class="lbl">Subject *</label><input type="text" id="f-test-sub" required placeholder="Math" class="inp"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Batch *</label><select id="f-test-batch" onchange="renderTestMarksInp()" class="inp text-sm"></select></div>
+        <div><label class="lbl">Test Date *</label><input type="date" id="f-test-date" required class="inp text-sm"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Max Marks *</label><input type="number" id="f-test-max" required value="100" min="1" class="inp"></div>
+        <div><label class="lbl">Pass Marks *</label><input type="number" id="f-test-pass" required value="35" min="0" class="inp"></div>
+      </div>
+      <div><label class="lbl">Enter Student Marks</label><div id="f-test-marks" class="border-2 border-slate-800 rounded-xl divide-y divide-slate-300 max-h-48 overflow-y-auto p-1.5"></div></div>
+      <button type="submit" class="w-full c-purple text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Save Test</button>
     </form>
   </div>
 </div>
 
 <div id="modal-test-det" class="fixed inset-0 z-50 hidden mbg flex items-start pt-6 justify-center p-3">
-  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
-    <div class="px-4 py-3 c-purple text-white flex justify-between items-center"><div><h3 id="td-title" class="font-bold text-sm">Test Marks</h3><p id="td-meta" class="text-[11px] text-purple-100"></p></div><button type="button" onclick="closeM('modal-test-det')"><i class="fa-solid fa-xmark"></i></button></div>
-    <div id="td-body" class="p-4 overflow-y-auto space-y-2"></div>
-    <div class="p-3 bg-slate-50 border-t text-right"><button type="button" id="td-del" class="text-xs font-bold text-rose-600">Delete Test</button></div>
+  <div class="bg-white rounded-2xl border-2 border-slate-900 shadow-2xl w-full max-w-md max-h-[86vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3.5 c-purple text-white flex justify-between items-center border-b-2 border-slate-900"><div><h3 id="td-title" class="font-extrabold text-base">Test Marks</h3><p id="td-meta" class="text-xs text-purple-100"></p></div><button type="button" onclick="closeM('modal-test-det')"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+    <div id="td-body" class="p-4 overflow-y-auto space-y-2 text-sm"></div>
+    <div class="p-3 bg-slate-100 border-t-2 border-slate-900 text-right"><button type="button" id="td-del" class="text-sm font-extrabold text-rose-600">Delete Test</button></div>
   </div>
 </div>
 
