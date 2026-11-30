@@ -1,9 +1,9 @@
 let gasUrl=localStorage.getItem('AK_LH_GAS_URL')||'';
 let authToken=localStorage.getItem('AK_LH_TOKEN')||'';
-let DB={students:[],batches:[],fees:[],attendance:[],tests:[],testMarks:[],todayStr:''};
+let DB={students:[],batches:[],fees:[],attendance:[],tests:[],testMarks:[]};
 let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests';
 const $=i=>document.getElementById(i),fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
-function today(){if(DB.todayStr)return DB.todayStr;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function curYM(){return today().slice(0,7);}
 function openM(i){window.scrollTo(0,0);$(i).classList.remove('hidden');}
 function closeM(i){$(i).classList.add('hidden');}
@@ -24,7 +24,7 @@ async function api(action,extra={}){
   let res=await fetch(gasUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:authToken,...extra})});
   let j=await res.json();
   if(j.authError){
-    const lr=await fetch(gasUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:stringifyLogin()});
+    const lr=await fetch(gasUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'login',username:'admin',password:'ak1234'})});
     const lj=await lr.json();
     if(lj.ok){authToken=lj.token;localStorage.setItem('AK_LH_TOKEN',authToken);res=await fetch(gasUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:authToken,...extra})});j=await res.json();}
     else{openConnectModal();throw new Error(lj.error||'Auth failed');}
@@ -32,7 +32,6 @@ async function api(action,extra={}){
   if(!j.ok)throw new Error(j.error||'Failed');
   return j.data;
 }
-function stringifyLogin(){return JSON.stringify({action:'login',username:'admin',password:'ak1234'});}
 
 function openConnectModal(){$('inp-url').value=gasUrl;openM('modal-connect');}
 async function saveUrlConnect(){
@@ -70,8 +69,7 @@ function getBirthdays(){
   DB.students.filter(s=>s.status==='Active').forEach(s=>{
     const dob=getDOB(s);if(!dob)return;
     if(dob.slice(5,10)===tdMD){
-      const age=ty-Number(dob.slice(0,4));
-      todayList.push({...s,dob,age});
+      todayList.push({...s,dob,age:ty-Number(dob.slice(0,4))});
     }else{
       for(let i=1;i<=7;i++){
         const fd=new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
@@ -83,28 +81,23 @@ function getBirthdays(){
   return{todayList,upList};
 }
 
-function completedMonths(jDate,endDate){
-  if(!jDate||jDate.length<10||!endDate||endDate.length<10)return 0;
-  const [y1,m1,d1]=jDate.split('-').map(Number),[y2,m2,d2]=endDate.split('-').map(Number);
-  if(isNaN(y1)||isNaN(y2))return 0;
-  let mos=(y2-y1)*12+(m2-m1);if(d2<d1)mos-=1;return Math.max(0,mos);
-}
-function nextDue(jDate,rec,mFee){
-  if(!jDate||jDate.length<10)return '-';
-  const [y,m,d]=jDate.split('-').map(Number),cov=mFee>0?Math.floor(rec/mFee):0;
-  const dt=new Date(y,(m-1)+cov+1,d);if(dt.getDate()!==d)dt.setDate(0);
-  return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
-}
+// CURRENT MONTH FEE ENGINE (Post-Paid: Joined before this month -> Due on 1st of this month)
 function feeStats(){
-  const td=today();let tExp=0,tRec=0,tPend=0,pCnt=0,uCnt=0;
+  const cm=curYM();
+  let tExp=0,tRec=0,tPend=0,pCnt=0,uCnt=0;
   const stus=DB.students.map(s=>{
-    const endD=(s.status==='Left'&&s.leavingDate&&s.leavingDate<td)?s.leavingDate:td;
-    const exp=completedMonths(s.joiningDate,endD)*s.monthlyFee;
-    const pays=DB.fees.filter(f=>f.admNo===s.admNo),rec=pays.reduce((a,b)=>a+b.amount,0),pend=Math.max(0,exp-rec);
-    tExp+=exp;tRec+=rec;tPend+=pend;if(pend>0)uCnt++;else pCnt++;
-    return{...s,exp,rec,pend,nextDue:nextDue(s.joiningDate,rec,s.monthlyFee),lastPay:pays[0]?pays[0].paymentDate:'-'};
+    const jYM=s.joiningDate?s.joiningDate.slice(0,7):cm;
+    const isLeftPast=s.status==='Left'&&(!s.leavingDate||s.leavingDate.slice(0,7)<cm);
+    const isDue=(s.status==='Active'||!isLeftPast)&&jYM<cm;
+    const exp=isDue?s.monthlyFee:0;
+    const pays=DB.fees.filter(f=>f.admNo===s.admNo&&((f.paymentDate&&f.paymentDate.startsWith(cm))||f.feeMonth===cm));
+    const rec=pays.reduce((a,b)=>a+b.amount,0);
+    const pend=Math.max(0,exp-rec);
+    tExp+=exp;tRec+=rec;tPend+=pend;
+    if(pend>0)uCnt++;else pCnt++;
+    return{...s,exp,rec,pend,isDue,lastPay:pays[0]?pays[0].paymentDate:'-'};
   });
-  return{stus,tExp,tRec,tPend,pCnt,uCnt};
+  return{cm,stus,tExp,tRec,tPend,pCnt,uCnt};
 }
 
 function render(){
@@ -149,11 +142,11 @@ function renderDash(){
       <h3 class="text-3xl font-extrabold mt-1">${act}</h3><p class="text-xs font-semibold text-blue-100">${DB.batches.length} Batches →</p>
     </div>
     <div onclick="feeB='ALL';feeSub='paid';navTo('fees',true)" class="c-green text-white p-4 rounded-2xl shadow cursor-pointer">
-      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-emerald-100">Fees Received</span><i class="fa-solid fa-wallet bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
+      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-emerald-100">Received (${fs.cm})</span><i class="fa-solid fa-wallet bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
       <h3 class="text-2xl font-extrabold mt-1">${fmt(fs.tRec)}</h3><p class="text-xs font-semibold text-emerald-100">${fs.pCnt} Clear / Running →</p>
     </div>
     <div onclick="feeB='ALL';feeSub='unpaid';navTo('fees',true)" class="c-rose text-white p-4 rounded-2xl shadow cursor-pointer col-span-2 sm:col-span-1">
-      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-rose-100">Fees Pending</span><i class="fa-solid fa-clock bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
+      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-rose-100">Pending (${fs.cm})</span><i class="fa-solid fa-clock bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
       <h3 class="text-2xl font-extrabold mt-1">${fmt(fs.tPend)}</h3><p class="text-xs font-bold text-rose-100">${fs.uCnt} Students Unpaid →</p>
     </div>
   </div>
@@ -164,8 +157,8 @@ function renderDash(){
     <button type="button" onclick="navTo('reports')" class="card p-3 rounded-2xl text-center"><i class="fa-solid fa-chart-simple text-rose-600 text-lg block mb-1"></i><span class="text-xs font-extrabold">Reports</span></button>
   </div>
   <div class="card rounded-2xl overflow-hidden">
-    <div class="px-4 py-3 border-b-2 border-slate-800 bg-rose-100 flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-950">Pending Fees (${unpaid.length} Students)</h3><button type="button" onclick="navTo('fees')" class="text-xs font-extrabold text-rose-700">Batch Wise →</button></div>
-    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-3 flex justify-between items-center gap-2"><div><p onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-violet-700">(${s.batches.join(', ')||'No Batch'})</span></p><p class="text-xs font-medium text-slate-600">Due: ${s.nextDue} • Paid: ${fmt(s.rec)} • <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-sm font-semibold text-slate-500">No pending fees right now!</p>'}</div>
+    <div class="px-4 py-3 border-b-2 border-slate-800 bg-rose-100 flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-950">This Month Pending (${unpaid.length} Students)</h3><button type="button" onclick="navTo('fees')" class="text-xs font-extrabold text-rose-700">Batch Wise →</button></div>
+    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-3 flex justify-between items-center gap-2"><div><p onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-violet-700">(${s.batches.join(', ')||'No Batch'})</span></p><p class="text-xs font-medium text-slate-600">Joined: ${s.joiningDate} • Paid: ${fmt(s.rec)} • <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-sm font-semibold text-slate-500">No pending fees right now!</p>'}</div>
   </div>`;
 }
 
@@ -174,14 +167,14 @@ function selectFeeBatch(bn){feeB=bn;render();}
 function renderFees(){
   const fs=feeStats();
   if(!feeB){
-    $('sec-fees').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch for Fees</h2><button type="button" onclick="feeB='ALL';render()" class="text-xs font-extrabold bg-violet-200 text-slate-900 border-2 border-slate-900 px-3 py-1.5 rounded-xl">View All</button></div>
+    $('sec-fees').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch (${fs.cm})</h2><button type="button" onclick="feeB='ALL';render()" class="text-xs font-extrabold bg-violet-200 text-slate-900 border-2 border-slate-900 px-3 py-1.5 rounded-xl">View All</button></div>
     ${renderBatchCards('selectFeeBatch',(b,cnt)=>{const bs=fs.stus.filter(s=>s.batches.includes(b.name)),pend=bs.reduce((x,y)=>x+y.pend,0);return`${cnt} Students • Due: ${fmt(pend)}`;})}`;
     return;
   }
   const list=fs.stus.filter(s=>feeB==='ALL'||s.batches.includes(feeB)),unpaid=list.filter(s=>s.pend>0),paid=list.filter(s=>s.pend<=0);
   const bRec=list.reduce((a,b)=>a+b.rec,0),bPend=list.reduce((a,b)=>a+b.pend,0),show=feeSub==='unpaid'?unpaid:paid;
   $('sec-fees').innerHTML=`
-  <div class="flex justify-between items-center"><button type="button" onclick="feeB=null;render()" class="text-xs font-extrabold bg-white border-2 border-slate-900 px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-extrabold text-base text-violet-800">${feeB==='ALL'?'All Batches':feeB}</h2><span></span></div>
+  <div class="flex justify-between items-center"><button type="button" onclick="feeB=null;render()" class="text-xs font-extrabold bg-white border-2 border-slate-900 px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-extrabold text-base text-violet-800">${feeB==='ALL'?'All Batches':feeB} (${fs.cm})</h2><span></span></div>
   <div class="grid grid-cols-2 gap-3 text-center">
     <div class="c-green text-white p-3.5 rounded-2xl"><p class="text-xs font-bold text-emerald-100">COLLECTED</p><b class="text-xl">${fmt(bRec)}</b></div>
     <div class="c-rose text-white p-3.5 rounded-2xl"><p class="text-xs font-bold text-rose-100">PENDING</p><b class="text-xl">${fmt(bPend)}</b></div>
@@ -190,7 +183,7 @@ function renderFees(){
     <button type="button" onclick="feeSub='unpaid';render()" class="py-3 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${feeSub==='unpaid'?'bg-rose-600 text-white':'bg-white text-rose-700'}">Unpaid (${unpaid.length})</button>
     <button type="button" onclick="feeSub='paid';render()" class="py-3 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${feeSub==='paid'?'bg-emerald-600 text-white':'bg-white text-emerald-700'}">Paid / Clear (${paid.length})</button>
   </div>
-  <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:`Next Due: <b>${s.nextDue}</b>`}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
+  <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">This Mo Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:(s.isDue?`Status: <b class="text-emerald-700">Paid (${s.lastPay})</b>`:`Status: <b class="text-sky-700">Running Month</b>`)}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
 }
 
 // ATTENDANCE
@@ -233,167 +226,4 @@ function renderAtt(){
     <button type="button" onclick="attSub='mark';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='mark'?'top-grad text-white':'bg-white'}">All (${list.length})</button>
     <button type="button" onclick="attSub='Present';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Present'?'bg-emerald-600 text-white':'bg-emerald-100 text-emerald-900'}">Pres (${p})</button>
     <button type="button" onclick="attSub='Absent';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Absent'?'bg-rose-600 text-white':'bg-rose-100 text-rose-900'}">Abs (${a})</button>
-    <button type="button" onclick="attSub='Leave';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Leave'?'bg-amber-500 text-white':'bg-amber-100 text-amber-900'}">Leave (${l})</button>
-  </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${show.length?show.map(s=>{
-    const st=attLoc[s.admNo]||'Present',rem=attRem[s.admNo]||'';
-    const cP=attEdit?`attLoc['${s.admNo}']='Present';render()`:`toast('Tap Edit Attendance button first')`;
-    const cA=attEdit?`attLoc['${s.admNo}']='Absent';render()`:`toast('Tap Edit Attendance button first')`;
-    const cL=attEdit?`attLoc['${s.admNo}']='Leave';render()`:`toast('Tap Edit Attendance button first')`;
-    return`<div class="card p-3.5 rounded-2xl space-y-2"><div class="flex justify-between items-center gap-2"><div><h4 class="font-extrabold text-base">${s.name}</h4><p class="text-xs font-semibold text-slate-500">${s.studentClass} • ${s.admNo}</p></div><div class="flex bg-slate-200 p-1 rounded-xl gap-1 border border-slate-800 ${attEdit?'':'opacity-80'}"><button type="button" onclick="${cP}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Present'?'bg-emerald-600 text-white':'text-slate-700'}">P</button><button type="button" onclick="${cA}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Absent'?'bg-rose-600 text-white':'text-slate-700'}">A</button><button type="button" onclick="${cL}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Leave'?'bg-amber-500 text-white':'text-slate-700'}">L</button></div></div>${st==='Leave'?`<input type="text" value="${rem}" ${attEdit?'':'disabled'} onchange="attRem['${s.admNo}']=this.value" placeholder="Leave reason..." class="inp text-sm bg-amber-50">`:''}</div>`;
-  }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students in this list.</div>'}</div>`;
-}
-async function saveAttNow(){
-  if(attDate>today())return toast('Future date attendance not allowed!',true);
-  const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
-  if(!list.length)return toast('No students in batch',true);load(true);
-  try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:attB,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:attRem[s.admNo]||''}))}});syncAtt();render();toast(`Attendance saved for ${attB}!`);}catch(e){toast(e.message,true);}finally{load(false);}
-}
-
-// BATCHES
-function renderBatches(){
-  $('sec-batches').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Batches (${DB.batches.length})</h2><button type="button" onclick="openBatchModal(null)" class="c-teal text-white border-2 border-slate-900 px-3.5 py-2 rounded-xl text-sm font-extrabold">+ Create Batch</button></div>
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${DB.batches.length?DB.batches.map((b,i)=>{
-    const cnt=DB.students.filter(s=>s.batches.includes(b.name)).length,enc=encodeURIComponent(b.name),th=bThemes[i%bThemes.length];
-    return`<div class="p-4 rounded-2xl space-y-3 shadow-sm ${th}"><div class="flex justify-between items-start"><div><h3 class="font-extrabold text-lg">${b.name}</h3><p class="text-xs font-bold opacity-80">${b.batchClass||''} • ${b.timing||''}</p></div><div class="flex gap-1.5"><button type="button" onclick="openBatchModal('${b.id}')" class="p-2 bg-white border-2 border-slate-900 rounded-xl text-xs"><i class="fa-solid fa-pen"></i></button><button type="button" onclick="delBatch('${b.id}',decodeURIComponent('${enc}'))" class="p-2 bg-white border-2 border-slate-900 text-rose-600 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button></div></div><div class="flex justify-between items-center bg-white border-2 border-slate-900 p-2.5 rounded-xl text-sm font-extrabold"><span>Students: ${cnt}</span><button type="button" onclick="openBatchStus(decodeURIComponent('${enc}'))" class="text-violet-700 underline">Add / View →</button></div></div>`;
-  }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No batches yet. Tap "+ Create Batch"!</div>'}</div>`;
-}
-function openBatchStus(bn){
-  const inB=DB.students.filter(s=>s.batches.includes(bn)),notIn=DB.students.filter(s=>!s.batches.includes(bn)&&s.status==='Active'),enc=encodeURIComponent(bn);
-  $('mbs-title').innerText=`${bn} (${inB.length} Students)`;
-  $('mbs-body').innerHTML=`<button type="button" onclick="closeM('modal-batch-stus');openStudentModal(null,decodeURIComponent('${enc}'))" class="w-full top-grad text-white border-2 border-slate-900 py-2.5 rounded-xl font-extrabold text-sm">+ Add New Student to ${bn}</button>
-  <div class="divide-y-2 divide-slate-200 border-2 border-slate-800 rounded-xl">${inB.map(s=>`<div class="p-3 flex justify-between items-center"><span onclick="closeM('modal-batch-stus');openStudentModal('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-slate-500">(${s.studentClass})</span></span><div class="flex gap-2.5"><button type="button" onclick="closeM('modal-batch-stus');openStudentModal('${s.admNo}')" class="text-violet-700 font-extrabold text-xs">Edit</button><button type="button" onclick="togStuBat('${s.admNo}',decodeURIComponent('${enc}'),false)" class="text-rose-600 font-extrabold text-xs">Remove</button></div></div>`).join('')||'<p class="p-4 text-slate-500 text-center">No students in this batch.</p>'}</div>
-  ${notIn.length?`<div class="flex gap-2 pt-1"><select id="mbs-add" class="inp flex-1 text-sm">${notIn.map(s=>`<option value="${s.admNo}">${s.name}</option>`).join('')}</select><button type="button" onclick="togStuBat($('mbs-add').value,decodeURIComponent('${enc}'),true)" class="bg-emerald-600 text-white border-2 border-slate-900 px-3.5 rounded-xl font-extrabold text-xs">+ Add</button></div>`:''}`;
-  openM('modal-batch-stus');
-}
-async function togStuBat(adm,bn,add){
-  const s=DB.students.find(x=>x.admNo===adm);if(!s)return;
-  let bs=[...s.batches];if(add&&!bs.includes(bn))bs.push(bn);if(!add)bs=bs.filter(x=>x!==bn);
-  load(true);try{DB=await api('editStudent',{payload:{...s,batches:bs}});openBatchStus(bn);render();}catch(e){toast(e.message,true);}finally{load(false);}
-}
-
-// TESTS
-function selectTestBatch(bn){testB=bn;testSub='tests';render();}
-function renderTests(){
-  if(!testB){
-    $('sec-tests').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch for Tests</h2><button type="button" onclick="openTestModal()" class="c-purple text-white border-2 border-slate-900 px-3.5 py-2 rounded-xl text-sm font-extrabold">+ Add Test</button></div>
-    ${renderBatchCards('selectTestBatch',(b,cnt)=>{const tCnt=DB.tests.filter(t=>t.batch===b.name).length;return`${tCnt} Tests • ${cnt} Students →`;})}`;
-    return;
-  }
-  const tList=DB.tests.filter(t=>t.batch===testB||t.batch==='ALL'),sList=DB.students.filter(s=>s.batches.includes(testB));
-  $('sec-tests').innerHTML=`
-  <div class="flex justify-between items-center"><button type="button" onclick="testB=null;render()" class="text-xs font-extrabold bg-white border-2 border-slate-900 px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-extrabold text-base text-purple-800">${testB}</h2><button type="button" onclick="openTestModal('${encodeURIComponent(testB)}')" class="c-purple text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">+ Test</button></div>
-  <div class="grid grid-cols-2 gap-2.5">
-    <button type="button" onclick="testSub='tests';render()" class="py-2.5 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${testSub==='tests'?'c-purple text-white':'bg-white text-purple-800'}">All Tests (${tList.length})</button>
-    <button type="button" onclick="testSub='students';render()" class="py-2.5 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${testSub==='students'?'top-grad text-white':'bg-white text-violet-800'}">Student Reports (${sList.length})</button>
-  </div>
-  ${testSub==='tests'?`<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${tList.length?tList.map(t=>{const ms=DB.testMarks.filter(m=>m.testId===t.testId),avg=ms.length?Math.round(ms.reduce((a,b)=>a+(b.obtained/t.maxMarks)*100,0)/ms.length):0;return`<div onclick="openTestDet('${t.testId}')" class="card p-4 rounded-2xl cursor-pointer space-y-2 border-t-4 border-t-purple-600"><div class="flex justify-between text-xs font-bold"><span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded">${t.subject}</span><span class="text-slate-500">${t.testDate}</span></div><h3 class="font-extrabold text-base">${t.testName}</h3><div class="flex justify-between text-sm pt-2 border-t font-bold"><span>${ms.length} Students</span><b class="text-purple-700">Avg ${avg}% →</b></div></div>`;}).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No tests in this batch yet.</div>'}</div>`
-  :`<div class="space-y-2.5">${sList.length?sList.map(s=>{const ms=DB.testMarks.filter(m=>m.admNo===s.admNo);return`<div onclick="openStudentTestReport('${s.admNo}')" class="card p-4 rounded-2xl flex justify-between items-center cursor-pointer"><div><h4 class="font-extrabold text-base">${s.name}</h4><p class="text-xs font-semibold text-slate-500">${ms.length} Tests Taken</p></div><span class="text-sm font-extrabold text-purple-700">View Report →</span></div>`;}).join(''):'<div class="card p-8 rounded-2xl text-center text-sm text-slate-500">No students in batch.</div>'}</div>`}`;
-}
-
-function openStudentTestReport(admNo){
-  const s=DB.students.find(x=>x.admNo===admNo);if(!s)return;
-  const ms=DB.testMarks.filter(m=>m.admNo===admNo).slice().sort((a,b)=>a.testDate.localeCompare(b.testDate));
-  $('td-title').innerText=`${s.name} — Test Report`;
-  $('td-meta').innerText=`${s.admNo} • ${s.studentClass} • ${ms.length} Tests`;
-  $('td-del').classList.add('hidden');
-  $('td-body').innerHTML=ms.length?ms.map(m=>{
-    const pct=Math.round((m.obtained/m.maxMarks)*100),pass=m.obtained>=m.passingMarks;
-    return`<div class="p-3 border-2 border-slate-800 rounded-xl flex justify-between items-center text-sm"><div><b>${m.testName}</b> (${m.subject})<p class="text-xs text-slate-500">${m.testDate}</p></div><div><b>${m.obtained}/${m.maxMarks} (${pct}%)</b> <span class="ml-1 font-extrabold ${pass?'text-emerald-600':'text-rose-600'}">${pass?'PASS':'FAIL'}</span></div></div>`;
-  }).join(''):'<p class="p-6 text-center text-sm text-slate-500">No tests recorded for this student yet.</p>';
-  openM('modal-test-det');
-}
-
-function renderReports(){
-  const d=new Date(),cy=d.getFullYear(),ly=cy-1,cm=curYM(),lmD=new Date(d.getFullYear(),d.getMonth()-1,1),lm=lmD.getFullYear()+'-'+String(lmD.getMonth()+1).padStart(2,'0');
-  const admCM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(cm)).length,admLM=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(lm)).length;
-  const admCY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(cy))).length,admLY=DB.students.filter(s=>s.joiningDate&&s.joiningDate.startsWith(String(ly))).length;
-  const feeCM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(cm)).reduce((a,b)=>a+b.amount,0),feeLM=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(lm)).reduce((a,b)=>a+b.amount,0);
-  const feeCY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(cy))).reduce((a,b)=>a+b.amount,0),feeLY=DB.fees.filter(f=>f.paymentDate&&f.paymentDate.startsWith(String(ly))).reduce((a,b)=>a+b.amount,0);
-  $('sec-reports').innerHTML=`
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="card p-4 rounded-2xl space-y-3"><h3 class="font-extrabold text-base text-indigo-900">Admissions Report</h3><div class="grid grid-cols-2 gap-2.5 text-center text-xs"><div class="bg-indigo-200 border-2 border-slate-900 p-3 rounded-xl"><p class="font-extrabold">THIS MONTH</p><b class="text-2xl">${admCM}</b></div><div class="bg-slate-100 border-2 border-slate-800 p-3 rounded-xl"><p class="font-bold">LAST MONTH</p><b class="text-2xl">${admLM}</b></div><div class="bg-violet-200 border-2 border-slate-900 p-3 rounded-xl"><p class="font-extrabold">THIS YEAR (${cy})</p><b class="text-2xl">${admCY}</b></div><div class="bg-slate-100 border-2 border-slate-800 p-3 rounded-xl"><p class="font-bold">LAST YEAR (${ly})</p><b class="text-2xl">${admLY}</b></div></div></div>
-    <div class="card p-4 rounded-2xl space-y-3"><h3 class="font-extrabold text-base text-emerald-900">Fee Collection Report</h3><div class="grid grid-cols-2 gap-2.5 text-center text-xs"><div class="bg-emerald-200 border-2 border-slate-900 p-3 rounded-xl"><p class="font-extrabold">THIS MONTH</p><b class="text-xl">${fmt(feeCM)}</b></div><div class="bg-slate-100 border-2 border-slate-800 p-3 rounded-xl"><p class="font-bold">LAST MONTH</p><b class="text-xl">${fmt(feeLM)}</b></div><div class="bg-teal-200 border-2 border-slate-900 p-3 rounded-xl"><p class="font-extrabold">THIS YEAR (${cy})</p><b class="text-xl">${fmt(feeCY)}</b></div><div class="bg-slate-100 border-2 border-slate-800 p-3 rounded-xl"><p class="font-bold">LAST YEAR (${ly})</p><b class="text-xl">${fmt(feeLY)}</b></div></div></div>
-  </div>
-  <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-extrabold text-base">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-2 border-b-2 border-slate-200 text-sm font-bold"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.batches.includes(b.name)).length} Students</b></div>`).join('')||'<p class="text-sm text-slate-500">No batches.</p>'}</div>`;
-}
-
-// CRUD HANDLERS
-function openStudentModal(adm,preBatch=''){
-  const s=adm?DB.students.find(x=>x.admNo===adm):null;
-  $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
-  $('f-stu-admno').value=s?s.admNo:'';$('f-stu-name').value=s?s.name:'';$('f-stu-class').value=s?s.studentClass:'';
-  $('f-stu-fee').value=s?s.monthlyFee:'';$('f-stu-father').value=s?s.fatherName:'';$('f-stu-pphone').value=s?s.parentPhone:'';
-  $('f-stu-mother').value=s?(s.motherName||''):'';$('f-stu-mphone').value=s?(s.studentPhone||''):'';
-  $('f-stu-jdate').value=s?s.joiningDate:today();$('f-stu-dob').value=s?getDOB(s):'';$('f-stu-dob').max=today();
-  $('f-stu-status').value=s?s.status:'Active';$('f-stu-ldate').value=s?s.leavingDate:'';$('f-stu-addr').value=s?s.address:'';
-  const del=$('f-stu-del');del.classList.toggle('hidden',!s);if(s)del.onclick=()=>delStudent(s.admNo);
-  const cbs=s?s.batches:(preBatch?[preBatch]:[]);
-  $('f-stu-batches').innerHTML=DB.batches.map(b=>`<label class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border-2 border-slate-800 rounded-lg"><input type="checkbox" class="fstb w-4 h-4" value="${b.name}" ${cbs.includes(b.name)?'checked':''}><span>${b.name}</span></label>`).join('')||'<span class="text-slate-500">Create a batch first</span>';
-  openM('modal-student');
-}
-async function saveStudentForm(e){
-  e.preventDefault();const adm=$('f-stu-admno').value,batches=[...document.querySelectorAll('.fstb:checked')].map(c=>c.value);
-  const dob=$('f-stu-dob').value;
-  closeM('modal-student');load(true);
-  try{DB=await api(adm?'editStudent':'addStudent',{payload:{admNo:adm,name:$('f-stu-name').value,studentClass:$('f-stu-class').value,monthlyFee:$('f-stu-fee').value,fatherName:$('f-stu-father').value,parentPhone:$('f-stu-pphone').value,motherName:$('f-stu-mother').value,studentPhone:$('f-stu-mphone').value,batches,joiningDate:$('f-stu-jdate').value,status:$('f-stu-status').value,leavingDate:$('f-stu-ldate').value,address:$('f-stu-addr').value,notes:dob?('DOB:'+dob):''}});render();toast('Saved!');}catch(err){toast(err.message,true);}finally{load(false);}
-}
-async function delStudent(adm){if(!confirm('Delete this student?'))return;closeM('modal-student');load(true);try{DB=await api('deleteStudent',{admNo:adm});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}}
-
-function openBatchModal(id){
-  const b=id?DB.batches.find(x=>x.id===id):null;
-  $('bat-m-title').innerText=b?'Edit Batch':'Create Batch';$('f-bat-id').value=b?b.id:'';$('f-bat-old').value=b?b.name:'';
-  $('f-bat-name').value=b?b.name:'';$('f-bat-class').value=b?b.batchClass:'';$('f-bat-time').value=b?b.timing:'';openM('modal-batch');
-}
-async function saveBatchForm(e){
-  e.preventDefault();const id=$('f-bat-id').value;closeM('modal-batch');load(true);
-  try{DB=await api(id?'editBatch':'addBatch',{payload:{id,oldName:$('f-bat-old').value,name:$('f-bat-name').value,batchClass:$('f-bat-class').value,timing:$('f-bat-time').value,status:'Active'}});render();toast('Batch saved!');}catch(err){toast(err.message,true);}finally{load(false);}
-}
-async function delBatch(id,bn){if(!confirm(`Delete batch "${bn}"?`))return;load(true);try{DB=await api('deleteBatch',{batchId:id,batchName:bn});render();toast('Batch deleted');}catch(e){toast(e.message,true);}finally{load(false);}}
-
-function openFeeModal(adm=''){
-  if(!DB.students.length)return toast('Add student first',true);
-  $('f-fee-admno').innerHTML=DB.students.map(s=>`<option value="${s.admNo}">${s.name} (${s.studentClass})</option>`).join('');
-  if(adm)$('f-fee-admno').value=adm;$('f-fee-month').value=curYM();$('f-fee-date').value=today();updateFeeHint();openM('modal-fee');
-}
-function updateFeeHint(){const s=feeStats().stus.find(x=>x.admNo===$('f-fee-admno').value);if(s){$('f-fee-hint').innerText=`Pending: ${fmt(s.pend)} | Next Due: ${s.nextDue} | Fee: ${fmt(s.monthlyFee)}`;$('f-fee-amount').value=s.pend>0?s.pend:s.monthlyFee;}}
-async function saveFeeForm(e){
-  e.preventDefault();const adm=$('f-fee-admno').value,s=DB.students.find(x=>x.admNo===adm);closeM('modal-fee');load(true);
-  try{DB=await api('recordFee',{payload:{admNo:adm,studentName:s?s.name:'',feeMonth:$('f-fee-month').value,paymentDate:$('f-fee-date').value,amount:$('f-fee-amount').value,mode:$('f-fee-mode').value}});render();toast('Fee saved!');}catch(err){toast(err.message,true);}finally{load(false);}
-}
-
-function openTestModal(encPre=''){
-  if(!DB.students.length)return toast('Add student first',true);
-  $('f-test-batch').innerHTML='<option value="ALL">All Batches</option>'+DB.batches.map(b=>`<option value="${b.name}">${b.name}</option>`).join('');
-  if(encPre)$('f-test-batch').value=decodeURIComponent(encPre);
-  $('f-test-date').value=today();renderTestMarksInp();openM('modal-test');
-}
-function renderTestMarksInp(){
-  const b=$('f-test-batch').value,list=DB.students.filter(s=>s.status==='Active'&&(b==='ALL'||s.batches.includes(b)));
-  $('f-test-marks').innerHTML=list.map(s=>`<div class="flex justify-between items-center p-2.5"><span class="font-bold text-sm">${s.name}</span><input type="number" data-adm="${s.admNo}" data-name="${s.name}" min="0" placeholder="Marks" class="ftm w-24 border-2 border-slate-700 rounded-lg px-2 py-1.5 text-center text-base font-bold"></div>`).join('')||'<p class="p-3 text-center text-slate-500">No students</p>';
-}
-async function saveTestForm(e){
-  e.preventDefault();const ml=[];document.querySelectorAll('.ftm').forEach(i=>{if(i.value!=='')ml.push({admNo:i.dataset.adm,studentName:i.dataset.name,obtained:Number(i.value)});});
-  if(!ml.length)return toast('Enter marks for at least 1 student',true);closeM('modal-test');load(true);
-  try{DB=await api('saveTestWithMarks',{payload:{testName:$('f-test-name').value,subject:$('f-test-sub').value,batch:$('f-test-batch').value,testDate:$('f-test-date').value,maxMarks:$('f-test-max').value,passingMarks:$('f-test-pass').value,marksList:ml}});e.target.reset();render();toast('Test saved!');}catch(err){toast(err.message,true);}finally{load(false);}
-}
-function openTestDet(tid){
-  const t=DB.tests.find(x=>x.testId===tid);if(!t)return;
-  const ms=DB.testMarks.filter(m=>m.testId===tid).sort((a,b)=>b.obtained-a.obtained);
-  $('td-title').innerText=`${t.testName} (${t.subject})`;$('td-meta').innerText=`${t.testDate} • ${t.batch} • Max: ${t.maxMarks}`;
-  $('td-del').classList.remove('hidden');
-  $('td-body').innerHTML=ms.map((m,i)=>`<div onclick="openStudentTestReport('${m.admNo}')" class="p-3 border-2 border-slate-800 rounded-xl flex justify-between text-sm cursor-pointer hover:bg-slate-50"><div><b class="mr-1">#${i+1}</b>${m.studentName}</div><div><b>${m.obtained}/${t.maxMarks}</b> (${Math.round((m.obtained/t.maxMarks)*100)}%) <span class="ml-1 font-extrabold ${m.obtained>=t.passingMarks?'text-emerald-600':'text-rose-600'}">${m.obtained>=t.passingMarks?'PASS':'FAIL'}</span></div></div>`).join('');
-  $('td-del').onclick=async()=>{if(!confirm('Delete test?'))return;closeM('modal-test-det');load(true);try{DB=await api('deleteTest',{testId:tid});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}};
-  openM('modal-test-det');
-}
-
-function waFee(adm,pend){
-  const s=DB.students.find(x=>x.admNo===adm);let ph=((s&&(s.parentPhone||s.studentPhone))||'').replace(/\D/g,'');
-  if(ph.length===10)ph='91'+ph;if(!ph)return toast('No phone saved',true);
-  window.open(`https://wa.me/${ph}?text=${encodeURIComponent(`Hello, fee reminder from *AK Learning Hub* for *${s.name}*. Pending Fee: *₹${pend}*. Thank you!`)}`,'_blank');
-}
-function waBday(adm){
-  const s=DB.students.find(x=>x.admNo===adm);let ph=((s&&(s.parentPhone||s.studentPhone))||'').replace(/\D/g,'');
-  if(ph.length===10)ph='91'+ph;if(!ph)return toast('No phone saved',true);
-  window.open(`https://wa.me/${ph}?text=${encodeURIComponent(`🎂 *Happy Birthday ${s.name}!* 🎉\nWishing you a wonderful year ahead full of happiness, health & success in your studies!\n\n— Best wishes from *AK Learning Hub* 🌟`)}`,'_blank');
-}
+    <button type="but
