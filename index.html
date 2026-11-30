@@ -104,18 +104,19 @@
         <div><label class="lbl">Father Phone *</label><input type="tel" id="f-stu-pphone" required class="inp"></div>
       </div>
       <div class="grid grid-cols-2 gap-2.5">
-        <div><label class="lbl">Mother Name <span class="text-xs font-normal text-slate-500">(Optional)</span></label><input type="text" id="f-stu-mother" class="inp"></div>
-        <div><label class="lbl">Mother Phone <span class="text-xs font-normal text-slate-500">(Optional)</span></label><input type="tel" id="f-stu-mphone" class="inp"></div>
+        <div><label class="lbl">Mother Name <span class="text-xs font-normal text-slate-500">(Opt)</span></label><input type="text" id="f-stu-mother" class="inp"></div>
+        <div><label class="lbl">Mother Phone <span class="text-xs font-normal text-slate-500">(Opt)</span></label><input type="tel" id="f-stu-mphone" class="inp"></div>
       </div>
       <div><label class="lbl">Assign Batches</label><div id="f-stu-batches" class="flex flex-wrap gap-2 p-2.5 bg-violet-100/70 rounded-xl border-2 border-slate-800 text-sm font-bold"></div></div>
       <div class="grid grid-cols-2 gap-2.5">
         <div><label class="lbl">Joining Date *</label><input type="date" id="f-stu-jdate" required class="inp text-sm"></div>
-        <div><label class="lbl">Status</label><select id="f-stu-status" class="inp text-sm"><option>Active</option><option>Left</option></select></div>
+        <div><label class="lbl">Date of Birth <span class="text-xs font-normal text-slate-500">(Opt)</span></label><input type="date" id="f-stu-dob" class="inp text-sm"></div>
       </div>
       <div class="grid grid-cols-2 gap-2.5">
+        <div><label class="lbl">Status</label><select id="f-stu-status" class="inp text-sm"><option>Active</option><option>Left</option></select></div>
         <div><label class="lbl">Leaving Date</label><input type="date" id="f-stu-ldate" class="inp text-sm"></div>
-        <div><label class="lbl">Address</label><input type="text" id="f-stu-addr" class="inp"></div>
       </div>
+      <div><label class="lbl">Address</label><input type="text" id="f-stu-addr" class="inp"></div>
       <div class="flex gap-2 pt-1">
         <button type="submit" class="flex-1 top-grad text-white font-extrabold py-3 rounded-xl text-base border-2 border-slate-900">Save Student</button>
         <button type="button" id="f-stu-del" class="hidden px-4 bg-rose-100 text-rose-700 font-extrabold py-3 rounded-xl text-sm border-2 border-slate-900">Delete</button>
