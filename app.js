@@ -1,7 +1,7 @@
 let gasUrl=localStorage.getItem('AK_LH_GAS_URL')||'';
 let authToken=localStorage.getItem('AK_LH_TOKEN')||'';
 let DB={students:[],batches:[],fees:[],attendance:[],tests:[],testMarks:[]};
-let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests';
+let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests',dashQ='';
 const $=i=>document.getElementById(i),fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function curYM(){return today().slice(0,7);}
@@ -124,6 +124,24 @@ function renderBatchCards(onClickFn,extraInfoFn){
   }).join('')}</div>`;
 }
 
+function onDashSearch(val){
+  dashQ=val.trim().toLowerCase();
+  const box=$('dash-search-res');if(!box)return;
+  if(!dashQ){box.innerHTML='';return;}
+  const hits=DB.students.filter(s=>s.name.toLowerCase().includes(dashQ)||s.admNo.toLowerCase().includes(dashQ)||(s.parentPhone||'').includes(dashQ)||(s.studentPhone||'').includes(dashQ));
+  box.innerHTML=hits.length?hits.map(s=>`
+    <div class="card p-3 rounded-2xl flex justify-between items-center gap-2 bg-white">
+      <div onclick="openStudentHistory('${s.admNo}')" class="min-w-0 cursor-pointer">
+        <p class="font-extrabold text-sm truncate">${s.name} <span class="text-xs font-bold ${s.status==='Active'?'text-emerald-700':'text-amber-700'}">(${s.status})</span></p>
+        <p class="text-xs text-slate-600 truncate">${s.studentClass} • ${s.batches.join(', ')||'No Batch'} • ${s.parentPhone||''}</p>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button type="button" onclick="openStudentHistory('${s.admNo}')" class="bg-sky-200 text-slate-900 border-2 border-slate-900 px-2.5 py-1.5 rounded-xl text-xs font-extrabold">History</button>
+        <button type="button" onclick="openStudentModal('${s.admNo}')" class="bg-violet-200 text-slate-900 border-2 border-slate-900 px-2.5 py-1.5 rounded-xl text-xs font-extrabold">Edit</button>
+      </div>
+    </div>`).join(''):'<p class="card p-3 rounded-xl text-center text-xs font-bold text-slate-500">No student found with that name.</p>';
+}
+
 function renderDash(){
   const fs=feeStats(),unpaid=fs.stus.filter(s=>s.pend>0),act=DB.students.filter(s=>s.status==='Active').length;
   const bdays=getBirthdays();
@@ -137,6 +155,13 @@ function renderDash(){
   }
 
   $('sec-dashboard').innerHTML=`
+  <div class="space-y-2">
+    <div class="relative">
+      <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-500"></i>
+      <input type="text" id="dash-search" value="${dashQ}" oninput="onDashSearch(this.value)" placeholder="Search student name or phone for full history..." class="inp pl-10">
+    </div>
+    <div id="dash-search-res" class="space-y-2"></div>
+  </div>
   ${bdayHtml}
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
     <div onclick="navTo('batches')" class="c-blue text-white p-4 rounded-2xl shadow cursor-pointer">
@@ -160,8 +185,9 @@ function renderDash(){
   </div>
   <div class="card rounded-2xl overflow-hidden">
     <div class="px-4 py-3 border-b-2 border-slate-800 bg-rose-100 flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-950">This Month Pending (${unpaid.length} Students)</h3><button type="button" onclick="navTo('fees')" class="text-xs font-extrabold text-rose-700">Batch Wise →</button></div>
-    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-3 flex justify-between items-center gap-2"><div><p onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-violet-700">(${s.batches.join(', ')||'No Batch'})</span> ${s.status!=='Active'?`<span class="bg-amber-200 text-amber-950 text-[10px] px-1.5 py-0.5 rounded">${s.status}</span>`:''}</p><p class="text-xs font-medium text-slate-600">Joined: ${s.joiningDate} • Paid: ${fmt(s.rec)} • <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-sm font-semibold text-slate-500">No pending fees right now!</p>'}</div>
+    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-3 flex justify-between items-center gap-2"><div><p onclick="openStudentHistory('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-violet-700">(${s.batches.join(', ')||'No Batch'})</span> ${s.status!=='Active'?`<span class="bg-amber-200 text-amber-950 text-[10px] px-1.5 py-0.5 rounded">${s.status}</span>`:''}</p><p class="text-xs font-medium text-slate-600">Joined: ${s.joiningDate} • Paid: ${fmt(s.rec)} • <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-sm font-semibold text-slate-500">No pending fees right now!</p>'}</div>
   </div>`;
+  if(dashQ)onDashSearch(dashQ);
 }
 
 // FEES
@@ -185,23 +211,28 @@ function renderFees(){
     <button type="button" onclick="feeSub='unpaid';render()" class="py-3 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${feeSub==='unpaid'?'bg-rose-600 text-white':'bg-white text-rose-700'}">Unpaid (${unpaid.length})</button>
     <button type="button" onclick="feeSub='paid';render()" class="py-3 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${feeSub==='paid'?'bg-emerald-600 text-white':'bg-white text-emerald-700'}">Paid / Clear (${paid.length})</button>
   </div>
-  <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentModal('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name} ${s.status!=='Active'?`<span class="bg-amber-200 text-xs px-1.5 py-0.5 rounded">${s.status}</span>`:''}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">This Mo Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:(s.isDue?`Status: <b class="text-emerald-700">Paid (${s.lastPay})</b>`:`Status: <b class="text-sky-700">Running Month</b>`)}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
+  <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentHistory('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name} ${s.status!=='Active'?`<span class="bg-amber-200 text-xs px-1.5 py-0.5 rounded">${s.status}</span>`:''}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">This Mo Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:(s.isDue?`Status: <b class="text-emerald-700">Paid (${s.lastPay})</b>`:`Status: <b class="text-sky-700">Running Month</b>`)}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
 }
 
-// ATTENDANCE
+// ATTENDANCE (PLAIN 'All' BUTTON + PRESENT % & ABSENT % ON TABS)
 function setAttDate(val){
   if(!val)return;
   if(val>today()){toast('Future date attendance not allowed!',true);attDate=today();syncAtt();render();return;}
   attDate=val;syncAtt();render();
 }
-function selectAttBatch(bn){attB=bn;attSub='mark';syncAtt();render();}
+function selectAttBatch(bn){
+  attB=bn;
+  syncAtt();
+  attSub=attEdit?'mark':'Present';
+  render();
+}
 function syncAtt(){
   attLoc={};attRem={};if(!attDate||attDate>today())attDate=today();
   DB.attendance.filter(a=>a.date===attDate&&a.batchName==='General').forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
   DB.attendance.filter(a=>a.date===attDate&&a.batchName===attB).forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
   attEdit=!DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
 }
-function markAllAtt(st){attEdit=true;DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB)).forEach(s=>{attLoc[s.admNo]=st;});render();}
+function markAllAtt(st){attEdit=true;attSub='mark';DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB)).forEach(s=>{attLoc[s.admNo]=st;});render();}
 function renderAtt(){
   if(!attDate||attDate>today())attDate=today();
   if(!attB){
@@ -211,6 +242,7 @@ function renderAtt(){
   }
   const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
   let p=0,a=0,l=0;list.forEach(s=>{const st=attLoc[s.admNo]||'Present';if(st==='Present')p++;else if(st==='Absent')a++;else l++;});
+  const tot=list.length,pPct=tot?Math.round((p/tot)*100):0,aPct=tot?Math.round((a/tot)*100):0;
   const show=attSub==='mark'?list:list.filter(s=>(attLoc[s.admNo]||'Present')===attSub);
   const isSaved=DB.attendance.some(x=>x.date===attDate&&x.batchName===attB);
   const savedDates=[...new Set(DB.attendance.filter(x=>x.batchName===attB&&x.date<=today()).map(x=>x.date))].sort().reverse().slice(0,5);
@@ -221,28 +253,28 @@ function renderAtt(){
   <div class="card p-3 rounded-2xl flex flex-wrap justify-between items-center gap-2">
     <input type="date" value="${attDate}" max="${today()}" onchange="setAttDate(this.value)" class="border-2 border-slate-800 rounded-xl px-2.5 py-1.5 text-sm font-bold">
     <div class="flex gap-1.5">
-      ${attEdit?`<button type="button" onclick="markAllAtt('Present')" class="bg-emerald-200 text-slate-900 border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">All P</button><button type="button" onclick="saveAttNow()" class="c-teal text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold">${isSaved?'Update':'Save'}</button>`:`<button type="button" onclick="attEdit=true;render()" class="bg-violet-600 text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold"><i class="fa-solid fa-pen mr-1"></i>Edit Attendance</button>`}
+      ${attEdit?`<button type="button" onclick="markAllAtt('Present')" class="bg-emerald-200 text-slate-900 border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">All P</button><button type="button" onclick="saveAttNow()" class="c-teal text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold">${isSaved?'Update':'Save'}</button>`:`<button type="button" onclick="attEdit=true;attSub='mark';render()" class="bg-violet-600 text-white border-2 border-slate-900 px-4 py-2 rounded-xl text-sm font-extrabold"><i class="fa-solid fa-pen mr-1"></i>Edit Attendance</button>`}
     </div>
   </div>
-  <div class="grid grid-cols-4 gap-2">
-    <button type="button" onclick="attSub='mark';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='mark'?'top-grad text-white':'bg-white'}">All (${list.length})</button>
-    <button type="button" onclick="attSub='Present';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Present'?'bg-emerald-600 text-white':'bg-emerald-100 text-emerald-900'}">Pres (${p})</button>
-    <button type="button" onclick="attSub='Absent';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Absent'?'bg-rose-600 text-white':'bg-rose-100 text-rose-900'}">Abs (${a})</button>
-    <button type="button" onclick="attSub='Leave';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='Leave'?'bg-amber-500 text-white':'bg-amber-100 text-amber-900'}">Leave (${l})</button>
+  <div class="grid grid-cols-4 gap-1.5">
+    <button type="button" onclick="attSub='mark';render()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${attSub==='mark'?'top-grad text-white':'bg-white'}">All</button>
+    <button type="button" onclick="attSub='Present';render()" class="py-2 rounded-xl text-[11px] font-extrabold border-2 border-slate-900 ${attSub==='Present'?'bg-emerald-600 text-white':'bg-emerald-100 text-emerald-900'}">Pres ${p} (${pPct}%)</button>
+    <button type="button" onclick="attSub='Absent';render()" class="py-2 rounded-xl text-[11px] font-extrabold border-2 border-slate-900 ${attSub==='Absent'?'bg-rose-600 text-white':'bg-rose-100 text-rose-900'}">Abs ${a} (${aPct}%)</button>
+    <button type="button" onclick="attSub='Leave';render()" class="py-2 rounded-xl text-[11px] font-extrabold border-2 border-slate-900 ${attSub==='Leave'?'bg-amber-500 text-white':'bg-amber-100 text-amber-900'}">Leave (${l})</button>
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${show.length?show.map(s=>{
     const st=attLoc[s.admNo]||'Present',rem=attRem[s.admNo]||'';
     const cP=attEdit?`attLoc['${s.admNo}']='Present';render()`:`toast('Tap Edit Attendance button first')`;
     const cA=attEdit?`attLoc['${s.admNo}']='Absent';render()`:`toast('Tap Edit Attendance button first')`;
     const cL=attEdit?`attLoc['${s.admNo}']='Leave';render()`:`toast('Tap Edit Attendance button first')`;
-    return`<div class="card p-3.5 rounded-2xl space-y-2"><div class="flex justify-between items-center gap-2"><div><h4 class="font-extrabold text-base">${s.name}</h4><p class="text-xs font-semibold text-slate-500">${s.studentClass} • ${s.admNo}</p></div><div class="flex bg-slate-200 p-1 rounded-xl gap-1 border border-slate-800 ${attEdit?'':'opacity-80'}"><button type="button" onclick="${cP}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Present'?'bg-emerald-600 text-white':'text-slate-700'}">P</button><button type="button" onclick="${cA}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Absent'?'bg-rose-600 text-white':'text-slate-700'}">A</button><button type="button" onclick="${cL}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Leave'?'bg-amber-500 text-white':'text-slate-700'}">L</button></div></div>${st==='Leave'?`<input type="text" value="${rem}" ${attEdit?'':'disabled'} onchange="attRem['${s.admNo}']=this.value" placeholder="Leave reason..." class="inp text-sm bg-amber-50">`:''}</div>`;
+    return`<div class="card p-3.5 rounded-2xl space-y-2"><div class="flex justify-between items-center gap-2"><div><h4 onclick="openStudentHistory('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name}</h4><p class="text-xs font-semibold text-slate-500">${s.studentClass} • ${s.admNo}</p></div><div class="flex bg-slate-200 p-1 rounded-xl gap-1 border border-slate-800 ${attEdit?'':'opacity-80'}"><button type="button" onclick="${cP}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Present'?'bg-emerald-600 text-white':'text-slate-700'}">P</button><button type="button" onclick="${cA}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Absent'?'bg-rose-600 text-white':'text-slate-700'}">A</button><button type="button" onclick="${cL}" class="px-3 py-1.5 rounded-lg text-xs font-extrabold ${st==='Leave'?'bg-amber-500 text-white':'text-slate-700'}">L</button></div></div>${st==='Leave'?`<input type="text" value="${rem}" ${attEdit?'':'disabled'} onchange="attRem['${s.admNo}']=this.value" placeholder="Leave reason..." class="inp text-sm bg-amber-50">`:''}</div>`;
   }).join(''):'<div class="col-span-full card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students in this list.</div>'}</div>`;
 }
 async function saveAttNow(){
   if(attDate>today())return toast('Future date attendance not allowed!',true);
   const list=DB.students.filter(s=>s.status==='Active'&&s.batches.includes(attB));
   if(!list.length)return toast('No students in batch',true);load(true);
-  try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:attB,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:attRem[s.admNo]||''}))}});syncAtt();render();toast(`Attendance saved for ${attB}!`);}catch(e){toast(e.message,true);}finally{load(false);}
+  try{DB=await api('saveAttendance',{payload:{date:attDate,batchName:attB,records:list.map(s=>({admNo:s.admNo,studentName:s.name,status:attLoc[s.admNo]||'Present',remark:attRem[s.admNo]||''}))}});syncAtt();attSub='Present';render();toast(`Attendance saved for ${attB}!`);}catch(e){toast(e.message,true);}finally{load(false);}
 }
 
 // BATCHES + COMPLETE STUDENT HISTORY
@@ -275,27 +307,40 @@ async function togStuBat(adm,bn,add){
 function openStudentHistory(admNo){
   const s=DB.students.find(x=>x.admNo===admNo);if(!s)return;
   const att=DB.attendance.filter(a=>a.admNo===admNo).slice().reverse();
-  const p=att.filter(a=>a.status==='Present').length,a=att.filter(x=>x.status==='Absent').length,l=att.filter(x=>x.status==='Leave').length;
-  const pays=DB.fees.filter(f=>f.admNo===admNo);
-  const totPaid=pays.reduce((sum,x)=>sum+x.amount,0);
+  const p=att.filter(a=>a.status==='Present').length,a=att.filter(a=>a.status==='Absent').length,l=att.filter(a=>a.status==='Leave').length;
+  const pays=DB.fees.filter(f=>f.admNo===admNo),totPaid=pays.reduce((sum,x)=>sum+x.amount,0);
+  const tms=DB.testMarks.filter(m=>m.admNo===admNo).slice().reverse(),dob=getDOB(s);
+  const sibs=DB.students.filter(x=>x.admNo!==s.admNo&&((s.parentPhone&&x.parentPhone===s.parentPhone)||(s.studentPhone&&x.studentPhone===s.studentPhone)));
 
-  $('td-title').innerText=`${s.name} — Full History`;
-  $('td-meta').innerText=`Joined: ${s.joiningDate} • Status: ${s.status}${s.leavingDate?' ('+s.leavingDate+')':''}`;
+  $('td-title').innerText=`${s.name} (${s.admNo})`;
+  $('td-meta').innerText=`${s.studentClass} • ${s.status} • Joined: ${s.joiningDate}${dob?' • DOB: '+dob:''}`;
   $('td-del').classList.add('hidden');
   $('td-body').innerHTML=`
+    <div class="flex gap-2">
+      <button type="button" onclick="closeM('modal-test-det');openStudentModal('${s.admNo}')" class="flex-1 bg-violet-600 text-white border-2 border-slate-900 py-2 rounded-xl text-xs font-extrabold">✏️ Edit Student</button>
+      <button type="button" onclick="closeM('modal-test-det');openFeeModal('${s.admNo}')" class="flex-1 bg-emerald-600 text-white border-2 border-slate-900 py-2 rounded-xl text-xs font-extrabold">+ Pay Fee</button>
+    </div>
+    <div class="bg-slate-50 border-2 border-slate-800 p-2.5 rounded-xl text-xs space-y-1">
+      <div><b>Batches:</b> ${s.batches.join(', ')||'None'}</div>
+      <div><b>Father:</b> ${s.fatherName||'-'} (${s.parentPhone||'-'})</div>
+      ${s.motherName||s.studentPhone?`<div><b>Mother:</b> ${s.motherName||'-'} (${s.studentPhone||'-'})</div>`:''}
+      ${sibs.length?`<div><b>Siblings:</b> ${sibs.map(x=>`<button type="button" onclick="openStudentHistory('${x.admNo}')" class="underline text-violet-700 font-bold mr-2">${x.name} (${x.studentClass})</button>`).join('')}</div>`:''}
+      ${s.leavingDate?`<div><b>Pause/Leave Date:</b> ${s.leavingDate}</div>`:''}
+    </div>
     <div class="grid grid-cols-3 gap-2 text-center text-xs">
       <div class="bg-emerald-100 border-2 border-slate-800 p-2 rounded-xl">Present<br><b class="text-base">${p}</b></div>
       <div class="bg-rose-100 border-2 border-slate-800 p-2 rounded-xl">Absent<br><b class="text-base">${a}</b></div>
       <div class="bg-amber-100 border-2 border-slate-800 p-2 rounded-xl">Leave<br><b class="text-base">${l}</b></div>
     </div>
-    <div class="bg-slate-50 border-2 border-slate-800 p-3 rounded-xl space-y-1">
-      <div class="flex justify-between font-extrabold text-sm"><span>Total Fees Paid:</span><span class="text-emerald-700">${fmt(totPaid)}</span></div>
-      ${pays.length?pays.map(f=>`<div class="flex justify-between text-xs pt-1 border-t"><span>${f.paymentDate} (${f.feeMonth} • ${f.mode})</span><b class="text-emerald-700">+${fmt(f.amount)}</b></div>`).join(''):'<p class="text-xs text-slate-500">No fee payments yet.</p>'}
+    <div class="bg-emerald-50 border-2 border-slate-800 p-2.5 rounded-xl space-y-1">
+      <div class="flex justify-between font-extrabold text-xs"><span>Total Fees Paid:</span><span class="text-emerald-700">${fmt(totPaid)}</span></div>
+      ${pays.length?pays.map(f=>`<div class="flex justify-between text-xs pt-1 border-t border-emerald-200"><span>${f.paymentDate} (${f.feeMonth} • ${f.mode})</span><b class="text-emerald-700">+${fmt(f.amount)}</b></div>`).join(''):'<p class="text-xs text-slate-500">No fee payments yet.</p>'}
     </div>
     <div>
-      <h4 class="font-extrabold text-xs uppercase text-slate-600 mb-1.5">Attendance Dates (${att.length} Days)</h4>
-      <div class="border-2 border-slate-800 rounded-xl divide-y max-h-44 overflow-y-auto">${att.length?att.map(x=>`<div class="p-2 flex justify-between text-xs"><span><b>${x.date}</b> (${x.batchName})</span><b class="${x.status==='Present'?'text-emerald-700':(x.status==='Absent'?'text-rose-600':'text-amber-700')}">${x.status}</b></div>`).join(''):'<p class="p-3 text-center text-xs text-slate-500">No attendance marked yet.</p>'}</div>
+      <h4 class="font-extrabold text-xs uppercase text-slate-600 mb-1">Attendance Dates (${att.length})</h4>
+      <div class="border-2 border-slate-800 rounded-xl divide-y max-h-36 overflow-y-auto">${att.length?att.map(x=>`<div class="p-2 flex justify-between text-xs"><span><b>${x.date}</b> (${x.batchName})</span><b class="${x.status==='Present'?'text-emerald-700':(x.status==='Absent'?'text-rose-600':'text-amber-700')}">${x.status}</b></div>`).join(''):'<p class="p-2 text-center text-xs text-slate-500">No attendance yet.</p>'}</div>
     </div>
+    ${tms.length?`<div><h4 class="font-extrabold text-xs uppercase text-slate-600 mb-1">Tests (${tms.length})</h4><div class="border-2 border-slate-800 rounded-xl divide-y">${tms.map(m=>`<div class="p-2 flex justify-between text-xs"><span><b>${m.testName}</b> (${m.testDate})</span><b>${m.obtained}/${m.maxMarks}</b></div>`).join('')}</div></div>`:''}
   `;
   openM('modal-test-det');
 }
@@ -346,9 +391,25 @@ function renderReports(){
   <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-extrabold text-base">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-2 border-b-2 border-slate-200 text-sm font-bold"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.status==='Active'&&s.batches.includes(b.name)).length} Active</b></div>`).join('')||'<p class="text-sm text-slate-500">No batches.</p>'}</div>`;
 }
 
-// CRUD HANDLERS
+// CRUD HANDLERS + SIBLING COPY
+function copySiblingInfo(admNo){
+  const x=DB.students.find(s=>s.admNo===admNo);if(!x)return;
+  $('f-stu-father').value=x.fatherName||'';$('f-stu-pphone').value=x.parentPhone||'';
+  $('f-stu-mother').value=x.motherName||'';$('f-stu-mphone').value=x.studentPhone||'';
+  $('f-stu-addr').value=x.address||'';
+  toast('Parent details copied!');
+}
+
 function openStudentModal(adm,preBatch=''){
   const s=adm?DB.students.find(x=>x.admNo===adm):null;
+  const form=document.querySelector('#modal-student form');
+  let sibBox=$('f-stu-sib-box');
+  if(!sibBox){sibBox=document.createElement('div');sibBox.id='f-stu-sib-box';form.prepend(sibBox);}
+  if(!s&&DB.students.length){
+    sibBox.className='bg-sky-100 border-2 border-slate-900 rounded-xl p-2.5 space-y-1';
+    sibBox.innerHTML=`<label class="lbl text-xs">👨‍👧‍👦 Brother / Sister of Existing Student? (Optional)</label><select onchange="copySiblingInfo(this.value)" class="inp text-sm py-1.5"><option value="">-- New Family (Type Manually) --</option>${DB.students.map(x=>`<option value="${x.admNo}">${x.name} (Father: ${x.fatherName||x.parentPhone})</option>`).join('')}</select>`;
+  }else{sibBox.className='hidden';sibBox.innerHTML='';}
+
   $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
   $('f-stu-admno').value=s?s.admNo:'';$('f-stu-name').value=s?s.name:'';$('f-stu-class').value=s?s.studentClass:'';
   $('f-stu-fee').value=s?s.monthlyFee:'';$('f-stu-father').value=s?s.fatherName:'';$('f-stu-pphone').value=s?s.parentPhone:'';
