@@ -214,18 +214,13 @@ function renderFees(){
   <div class="space-y-2.5">${show.length?show.map(s=>`<div class="card p-4 rounded-2xl flex justify-between items-center gap-2"><div><h4 onclick="openStudentHistory('${s.admNo}')" class="font-extrabold text-base cursor-pointer">${s.name} ${s.status!=='Active'?`<span class="bg-amber-200 text-xs px-1.5 py-0.5 rounded">${s.status}</span>`:''}</h4><p class="text-xs text-violet-700 font-bold">${fmt(s.monthlyFee)}/mo • Joined ${s.joiningDate}</p><p class="text-xs font-semibold mt-0.5">This Mo Paid: <b class="text-emerald-700">${fmt(s.rec)}</b> • ${s.pend>0?`Pending: <b class="text-rose-600">${fmt(s.pend)}</b>`:(s.isDue?`Status: <b class="text-emerald-700">Paid (${s.lastPay})</b>`:`Status: <b class="text-sky-700">Running Month</b>`)}</p></div><div class="flex gap-1.5 shrink-0"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">+ Pay</button>${s.pend>0?`<button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-sm"><i class="fa-brands fa-whatsapp"></i></button>`:''}</div></div>`).join(''):'<div class="card p-8 rounded-2xl text-center text-sm font-semibold text-slate-500">No students here.</div>'}</div>`;
 }
 
-// ATTENDANCE (PLAIN 'All' BUTTON + PRESENT % & ABSENT % ON TABS)
+// ATTENDANCE
 function setAttDate(val){
   if(!val)return;
   if(val>today()){toast('Future date attendance not allowed!',true);attDate=today();syncAtt();render();return;}
   attDate=val;syncAtt();render();
 }
-function selectAttBatch(bn){
-  attB=bn;
-  syncAtt();
-  attSub=attEdit?'mark':'Present';
-  render();
-}
+function selectAttBatch(bn){attB=bn;syncAtt();attSub=attEdit?'mark':'Present';render();}
 function syncAtt(){
   attLoc={};attRem={};if(!attDate||attDate>today())attDate=today();
   DB.attendance.filter(a=>a.date===attDate&&a.batchName==='General').forEach(a=>{attLoc[a.admNo]=a.status;attRem[a.admNo]=a.remark||'';});
@@ -391,12 +386,21 @@ function renderReports(){
   <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-extrabold text-base">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-2 border-b-2 border-slate-200 text-sm font-bold"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.status==='Active'&&s.batches.includes(b.name)).length} Active</b></div>`).join('')||'<p class="text-sm text-slate-500">No batches.</p>'}</div>`;
 }
 
-// CRUD HANDLERS + SIBLING COPY
+// CRUD HANDLERS + SEARCHABLE SIBLING PICKER
+function filterSiblingList(val){
+  const q=val.trim().toLowerCase(),res=$('f-sib-results');if(!res)return;
+  if(!q){res.innerHTML='';return;}
+  const hits=DB.students.filter(x=>x.name.toLowerCase().includes(q)||(x.fatherName||'').toLowerCase().includes(q)||(x.parentPhone||'').includes(q)).slice(0,5);
+  res.innerHTML=hits.length?hits.map(x=>`<div onclick="copySiblingInfo('${x.admNo}')" class="p-2 bg-white border-2 border-slate-800 rounded-lg flex justify-between items-center text-xs cursor-pointer hover:bg-sky-50"><span><b>${x.name}</b> (${x.fatherName||x.parentPhone||'-'})</span><span class="bg-sky-600 text-white px-2 py-0.5 rounded font-bold">Select</span></div>`).join(''):'<p class="text-xs text-slate-600 p-1">No matching student found.</p>';
+}
+
 function copySiblingInfo(admNo){
   const x=DB.students.find(s=>s.admNo===admNo);if(!x)return;
   $('f-stu-father').value=x.fatherName||'';$('f-stu-pphone').value=x.parentPhone||'';
   $('f-stu-mother').value=x.motherName||'';$('f-stu-mphone').value=x.studentPhone||'';
   $('f-stu-addr').value=x.address||'';
+  if($('f-sib-search'))$('f-sib-search').value=x.name+' ✓';
+  if($('f-sib-results'))$('f-sib-results').innerHTML='';
   toast('Parent details copied!');
 }
 
@@ -406,8 +410,8 @@ function openStudentModal(adm,preBatch=''){
   let sibBox=$('f-stu-sib-box');
   if(!sibBox){sibBox=document.createElement('div');sibBox.id='f-stu-sib-box';form.prepend(sibBox);}
   if(!s&&DB.students.length){
-    sibBox.className='bg-sky-100 border-2 border-slate-900 rounded-xl p-2.5 space-y-1';
-    sibBox.innerHTML=`<label class="lbl text-xs">👨‍👧‍👦 Brother / Sister of Existing Student? (Optional)</label><select onchange="copySiblingInfo(this.value)" class="inp text-sm py-1.5"><option value="">-- New Family (Type Manually) --</option>${DB.students.map(x=>`<option value="${x.admNo}">${x.name} (Father: ${x.fatherName||x.parentPhone})</option>`).join('')}</select>`;
+    sibBox.className='bg-sky-100 border-2 border-slate-900 rounded-xl p-2.5 space-y-1.5';
+    sibBox.innerHTML=`<label class="lbl text-xs">👨‍👧‍👦 Brother / Sister of Existing Student? (Optional)</label><input type="text" id="f-sib-search" oninput="filterSiblingList(this.value)" placeholder="Search brother/sister name or phone..." class="inp text-sm py-1.5"><div id="f-sib-results" class="space-y-1"></div>`;
   }else{sibBox.className='hidden';sibBox.innerHTML='';}
 
   $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
