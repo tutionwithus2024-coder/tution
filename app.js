@@ -1,7 +1,7 @@
 let gasUrl=localStorage.getItem('AK_LH_GAS_URL')||'';
 let authToken=localStorage.getItem('AK_LH_TOKEN')||'';
 let DB={students:[],batches:[],fees:[],attendance:[],tests:[],testMarks:[]};
-let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests',dashQ='';
+let curSec='dashboard',feeB=null,feeSub='unpaid',attB=null,attSub='mark',attDate='',attLoc={},attRem={},attEdit=false,testB=null,testSub='tests',dashQ='',editingSibs=[];
 const $=i=>document.getElementById(i),fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function curYM(){return today().slice(0,7);}
@@ -63,6 +63,9 @@ function navTo(sec,keepB=false){
 }
 
 function getDOB(s){const m=s&&s.notes?String(s.notes).match(/DOB:(\d{4}-\d{2}-\d{2})/):null;return m?m[1]:'';}
+function getSibs(s){const m=s&&s.notes?String(s.notes).match(/SIB:([A-Za-z0-9,-]+)/):null;return m?m[1].split(',').filter(Boolean):[];}
+function buildNotes(dob,sibs){const p=[];if(dob)p.push('DOB:'+dob);if(sibs&&sibs.length)p.push('SIB:'+sibs.join(','));return p.join(' | ');}
+
 function getBirthdays(){
   const td=today(),[ty,tm,tday]=td.split('-').map(Number),tdMD=td.slice(5,10),base=new Date(ty,tm-1,tday);
   const mN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -305,7 +308,8 @@ function openStudentHistory(admNo){
   const p=att.filter(a=>a.status==='Present').length,a=att.filter(a=>a.status==='Absent').length,l=att.filter(a=>a.status==='Leave').length;
   const pays=DB.fees.filter(f=>f.admNo===admNo),totPaid=pays.reduce((sum,x)=>sum+x.amount,0);
   const tms=DB.testMarks.filter(m=>m.admNo===admNo).slice().reverse(),dob=getDOB(s);
-  const sibs=DB.students.filter(x=>x.admNo!==s.admNo&&((s.parentPhone&&x.parentPhone===s.parentPhone)||(s.studentPhone&&x.studentPhone===s.studentPhone)));
+  const mySibIds=getSibs(s);
+  const sibs=DB.students.filter(x=>x.admNo!==s.admNo&&(mySibIds.includes(x.admNo)||getSibs(x).includes(s.admNo)));
 
   $('td-title').innerText=`${s.name} (${s.admNo})`;
   $('td-meta').innerText=`${s.studentClass} • ${s.status} • Joined: ${s.joiningDate}${dob?' • DOB: '+dob:''}`;
@@ -319,7 +323,7 @@ function openStudentHistory(admNo){
       <div><b>Batches:</b> ${s.batches.join(', ')||'None'}</div>
       <div><b>Father:</b> ${s.fatherName||'-'} (${s.parentPhone||'-'})</div>
       ${s.motherName||s.studentPhone?`<div><b>Mother:</b> ${s.motherName||'-'} (${s.studentPhone||'-'})</div>`:''}
-      ${sibs.length?`<div><b>Siblings:</b> ${sibs.map(x=>`<button type="button" onclick="openStudentHistory('${x.admNo}')" class="underline text-violet-700 font-bold mr-2">${x.name} (${x.studentClass})</button>`).join('')}</div>`:''}
+      ${sibs.length?`<div><b>Brother/Sister:</b> ${sibs.map(x=>`<button type="button" onclick="openStudentHistory('${x.admNo}')" class="underline text-violet-700 font-bold mr-2">${x.name} (${x.studentClass})</button>`).join('')}</div>`:''}
       ${s.leavingDate?`<div><b>Pause/Leave Date:</b> ${s.leavingDate}</div>`:''}
     </div>
     <div class="grid grid-cols-3 gap-2 text-center text-xs">
@@ -386,32 +390,45 @@ function renderReports(){
   <div class="card p-4 rounded-2xl space-y-2"><h3 class="font-extrabold text-base">Batch-Wise Students</h3>${DB.batches.map(b=>`<div class="flex justify-between py-2 border-b-2 border-slate-200 text-sm font-bold"><span>${b.name}</span><b class="text-violet-700">${DB.students.filter(s=>s.status==='Active'&&s.batches.includes(b.name)).length} Active</b></div>`).join('')||'<p class="text-sm text-slate-500">No batches.</p>'}</div>`;
 }
 
-// CRUD HANDLERS + SEARCHABLE SIBLING PICKER
-function filterSiblingList(val){
-  const q=val.trim().toLowerCase(),res=$('f-sib-results');if(!res)return;
-  if(!q){res.innerHTML='';return;}
-  const hits=DB.students.filter(x=>x.name.toLowerCase().includes(q)||(x.fatherName||'').toLowerCase().includes(q)||(x.parentPhone||'').includes(q)).slice(0,5);
-  res.innerHTML=hits.length?hits.map(x=>`<div onclick="copySiblingInfo('${x.admNo}')" class="p-2 bg-white border-2 border-slate-800 rounded-lg flex justify-between items-center text-xs cursor-pointer hover:bg-sky-50"><span><b>${x.name}</b> (${x.fatherName||x.parentPhone||'-'})</span><span class="bg-sky-600 text-white px-2 py-0.5 rounded font-bold">Select</span></div>`).join(''):'<p class="text-xs text-slate-600 p-1">No matching student found.</p>';
+// CRUD HANDLERS + EXPLICIT SIBLING SEARCH LINKING (NO PHONE AUTO-MATCH)
+function renderSibChips(){
+  const box=$('f-sib-chips');if(!box)return;
+  box.innerHTML=editingSibs.map(id=>{
+    const st=DB.students.find(x=>x.admNo===id);
+    return st?`<span class="inline-flex items-center gap-1 bg-white border-2 border-slate-900 px-2 py-0.5 rounded-lg text-xs font-bold">${st.name} <button type="button" onclick="removeSibLink('${id}')" class="text-rose-600 ml-1">×</button></span>`:'';
+  }).join('');
 }
-
-function copySiblingInfo(admNo){
+function removeSibLink(id){editingSibs=editingSibs.filter(x=>x!==id);renderSibChips();}
+function filterSiblingList(val){
+  const q=val.trim().toLowerCase(),res=$('f-sib-results'),curAdm=$('f-stu-admno').value;if(!res)return;
+  if(!q){res.innerHTML='';return;}
+  const hits=DB.students.filter(x=>x.admNo!==curAdm&&!editingSibs.includes(x.admNo)&&(x.name.toLowerCase().includes(q)||(x.fatherName||'').toLowerCase().includes(q)||(x.parentPhone||'').includes(q))).slice(0,5);
+  res.innerHTML=hits.length?hits.map(x=>`<div onclick="addSibLink('${x.admNo}')" class="p-2 bg-white border-2 border-slate-800 rounded-lg flex justify-between items-center text-xs cursor-pointer hover:bg-sky-50"><span><b>${x.name}</b> (${x.studentClass})</span><span class="bg-sky-600 text-white px-2 py-0.5 rounded font-bold">+ Add</span></div>`).join(''):'<p class="text-xs text-slate-600 p-1">No matching student found.</p>';
+}
+function addSibLink(admNo){
   const x=DB.students.find(s=>s.admNo===admNo);if(!x)return;
-  $('f-stu-father').value=x.fatherName||'';$('f-stu-pphone').value=x.parentPhone||'';
-  $('f-stu-mother').value=x.motherName||'';$('f-stu-mphone').value=x.studentPhone||'';
-  $('f-stu-addr').value=x.address||'';
-  if($('f-sib-search'))$('f-sib-search').value=x.name+' ✓';
+  if(!editingSibs.includes(admNo))editingSibs.push(admNo);
+  if(!$('f-stu-father').value)$('f-stu-father').value=x.fatherName||'';
+  if(!$('f-stu-pphone').value)$('f-stu-pphone').value=x.parentPhone||'';
+  if(!$('f-stu-mother').value)$('f-stu-mother').value=x.motherName||'';
+  if(!$('f-stu-mphone').value)$('f-stu-mphone').value=x.studentPhone||'';
+  if(!$('f-stu-addr').value)$('f-stu-addr').value=x.address||'';
+  if($('f-sib-search'))$('f-sib-search').value='';
   if($('f-sib-results'))$('f-sib-results').innerHTML='';
-  toast('Parent details copied!');
+  renderSibChips();
+  toast(`${x.name} linked as Brother/Sister!`);
 }
 
 function openStudentModal(adm,preBatch=''){
   const s=adm?DB.students.find(x=>x.admNo===adm):null;
+  editingSibs=s?getSibs(s):[];
   const form=document.querySelector('#modal-student form');
   let sibBox=$('f-stu-sib-box');
   if(!sibBox){sibBox=document.createElement('div');sibBox.id='f-stu-sib-box';form.prepend(sibBox);}
-  if(!s&&DB.students.length){
+  if(DB.students.length){
     sibBox.className='bg-sky-100 border-2 border-slate-900 rounded-xl p-2.5 space-y-1.5';
-    sibBox.innerHTML=`<label class="lbl text-xs">👨‍👧‍👦 Brother / Sister of Existing Student? (Optional)</label><input type="text" id="f-sib-search" oninput="filterSiblingList(this.value)" placeholder="Search brother/sister name or phone..." class="inp text-sm py-1.5"><div id="f-sib-results" class="space-y-1"></div>`;
+    sibBox.innerHTML=`<label class="lbl text-xs">👨‍👧‍👦 Link Brother / Sister (Optional)</label><div id="f-sib-chips" class="flex flex-wrap gap-1.5"></div><input type="text" id="f-sib-search" oninput="filterSiblingList(this.value)" placeholder="Search brother/sister name to link..." class="inp text-sm py-1.5"><div id="f-sib-results" class="space-y-1"></div>`;
+    renderSibChips();
   }else{sibBox.className='hidden';sibBox.innerHTML='';}
 
   $('stu-m-title').innerText=s?`Edit Student (${s.admNo})`:'Add Student';
@@ -428,7 +445,7 @@ function openStudentModal(adm,preBatch=''){
 async function saveStudentForm(e){
   e.preventDefault();const adm=$('f-stu-admno').value,batches=[...document.querySelectorAll('.fstb:checked')].map(c=>c.value),dob=$('f-stu-dob').value;
   closeM('modal-student');load(true);
-  try{DB=await api(adm?'editStudent':'addStudent',{payload:{admNo:adm,name:$('f-stu-name').value,studentClass:$('f-stu-class').value,monthlyFee:$('f-stu-fee').value,fatherName:$('f-stu-father').value,parentPhone:$('f-stu-pphone').value,motherName:$('f-stu-mother').value,studentPhone:$('f-stu-mphone').value,batches,joiningDate:$('f-stu-jdate').value,status:$('f-stu-status').value,leavingDate:$('f-stu-ldate').value,address:$('f-stu-addr').value,notes:dob?('DOB:'+dob):''}});render();toast('Saved!');}catch(err){toast(err.message,true);}finally{load(false);}
+  try{DB=await api(adm?'editStudent':'addStudent',{payload:{admNo:adm,name:$('f-stu-name').value,studentClass:$('f-stu-class').value,monthlyFee:$('f-stu-fee').value,fatherName:$('f-stu-father').value,parentPhone:$('f-stu-pphone').value,motherName:$('f-stu-mother').value,studentPhone:$('f-stu-mphone').value,batches,joiningDate:$('f-stu-jdate').value,status:$('f-stu-status').value,leavingDate:$('f-stu-ldate').value,address:$('f-stu-addr').value,notes:buildNotes(dob,editingSibs)}});render();toast('Saved!');}catch(err){toast(err.message,true);}finally{load(false);}
 }
 async function delStudent(adm){if(!confirm('Delete this student?'))return;closeM('modal-student');load(true);try{DB=await api('deleteStudent',{admNo:adm});render();toast('Deleted');}catch(e){toast(e.message,true);}finally{load(false);}}
 
