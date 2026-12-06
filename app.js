@@ -145,8 +145,9 @@ function onDashSearch(val){
     </div>`).join(''):'<p class="card p-3 rounded-xl text-center text-xs font-bold text-slate-500">No student found with that name.</p>';
 }
 
+// CLEAN DASHBOARD (NO FEES NUMBERS ON HOME — ONLY STUDENTS & TODAY ATTENDANCE)
 function renderDash(){
-  const fs=feeStats(),unpaid=fs.stus.filter(s=>s.pend>0),act=DB.students.filter(s=>s.status==='Active').length;
+  const act=DB.students.filter(s=>s.status==='Active').length;
   const td=today(),bdays=getBirthdays();
   let bdayHtml='';
   if(bdays.todayList.length||bdays.upList.length){
@@ -157,7 +158,6 @@ function renderDash(){
     </div>`;
   }
 
-  // Today's Attendance Map (deduped per student, preferring specific batch over General)
   const tAttMap={};
   DB.attendance.filter(a=>a.date===td&&a.batchName==='General').forEach(a=>{tAttMap[a.admNo]=a;});
   DB.attendance.filter(a=>a.date===td&&a.batchName!=='General').forEach(a=>{tAttMap[a.admNo]=a;});
@@ -181,17 +181,9 @@ function renderDash(){
       <div class="flex justify-between"><span class="text-xs font-bold uppercase text-blue-100">Total Students</span><i class="fa-solid fa-users bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
       <h3 class="text-3xl font-extrabold mt-1">${act}</h3><p class="text-xs font-semibold text-blue-100">${DB.batches.length} Batches →</p>
     </div>
-    <div onclick="feeB='ALL';feeSub='unpaid';navTo('fees',true)" class="top-grad border-2 border-slate-900 text-white p-4 rounded-2xl shadow cursor-pointer">
-      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-violet-100">Total Fees (${fs.cm})</span><i class="fa-solid fa-indian-rupee-sign bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
-      <h3 class="text-2xl font-extrabold mt-1">${fmt(fs.tExp)}</h3><p class="text-xs font-semibold text-violet-100">This Month Target →</p>
-    </div>
-    <div onclick="feeB='ALL';feeSub='paid';navTo('fees',true)" class="c-green text-white p-4 rounded-2xl shadow cursor-pointer">
-      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-emerald-100">Fees Received</span><i class="fa-solid fa-wallet bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
-      <h3 class="text-2xl font-extrabold mt-1">${fmt(fs.tRec)}</h3><p class="text-xs font-semibold text-emerald-100">${fs.pCnt} Clear / Running →</p>
-    </div>
-    <div onclick="feeB='ALL';feeSub='unpaid';navTo('fees',true)" class="c-rose text-white p-4 rounded-2xl shadow cursor-pointer">
-      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-rose-100">Fees Pending</span><i class="fa-solid fa-clock bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
-      <h3 class="text-2xl font-extrabold mt-1">${fmt(fs.tPend)}</h3><p class="text-xs font-bold text-rose-100">${fs.uCnt} Students Unpaid →</p>
+    <div onclick="navTo('attendance')" class="c-teal border-2 border-slate-900 text-white p-4 rounded-2xl shadow cursor-pointer">
+      <div class="flex justify-between"><span class="text-xs font-bold uppercase text-teal-100">Today Present</span><i class="fa-solid fa-calendar-check bg-white/20 p-1.5 rounded-lg text-sm"></i></div>
+      <h3 class="text-3xl font-extrabold mt-1">${tPres.length}</h3><p class="text-xs font-semibold text-teal-100">${tAbs.length} Abs • ${tLeave.length} Leave →</p>
     </div>
   </div>
   <div class="grid grid-cols-4 gap-2.5">
@@ -212,33 +204,34 @@ function renderDash(){
       <button type="button" onclick="dashAttTab='Absent';renderDash()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${dashAttTab==='Absent'?'bg-rose-600 text-white':'bg-white text-rose-700'}">Absent (${tAbs.length})</button>
       <button type="button" onclick="dashAttTab='Leave';renderDash()" class="py-2 rounded-xl text-xs font-extrabold border-2 border-slate-900 ${dashAttTab==='Leave'?'bg-amber-500 text-white':'bg-white text-amber-800'}">Leave (${tLeave.length})</button>
     </div>
-    <div class="divide-y-2 divide-slate-200 max-h-60 overflow-y-auto">${tShow.length?tShow.map(x=>`<div class="px-4 py-2.5 flex justify-between items-center gap-2"><div onclick="openStudentHistory('${x.admNo}')" class="cursor-pointer min-w-0"><p class="font-extrabold text-sm truncate">${x.studentName}</p><p class="text-xs text-slate-600">${x.batchName}${x.remark?' • '+x.remark:''}</p></div><div class="flex items-center gap-1.5 shrink-0">${x.status==='Absent'?`<button type="button" onclick="waAbs('${x.admNo}')" class="bg-green-200 text-green-900 border-2 border-slate-900 p-1.5 rounded-lg text-xs"><i class="fa-brands fa-whatsapp"></i></button>`:''}<span class="text-xs font-extrabold px-2 py-0.5 rounded ${x.status==='Present'?'bg-emerald-100 text-emerald-800':(x.status==='Absent'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800')}">${x.status}</span></div></div>`).join(''):`<p class="p-5 text-center text-sm font-semibold text-slate-500">No ${dashAttTab} students marked today yet.</p>`}</div>
-  </div>
-
-  <!-- THIS MONTH PENDING FEES -->
-  <div class="card rounded-2xl overflow-hidden">
-    <div class="px-4 py-3 border-b-2 border-slate-800 bg-rose-100 flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-950">This Month Pending (${unpaid.length} Students)</h3><button type="button" onclick="navTo('fees')" class="text-xs font-extrabold text-rose-700">Batch Wise →</button></div>
-    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${unpaid.length?unpaid.map(s=>`<div class="px-4 py-3 flex justify-between items-center gap-2"><div><p onclick="openStudentHistory('${s.admNo}')" class="font-extrabold text-sm cursor-pointer">${s.name} <span class="text-violet-700">(${s.batches.join(', ')||'No Batch'})</span> ${s.status!=='Active'?`<span class="bg-amber-200 text-amber-950 text-[10px] px-1.5 py-0.5 rounded">${s.status}</span>`:''}</p><p class="text-xs font-medium text-slate-600">Joined: ${s.joiningDate} • Paid: ${fmt(s.rec)} • <b class="text-rose-600">${fmt(s.pend)}</b></p></div><div class="flex gap-1.5"><button type="button" onclick="openFeeModal('${s.admNo}')" class="bg-emerald-600 text-white border-2 border-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold">Pay</button><button type="button" onclick="waFee('${s.admNo}',${s.pend})" class="bg-green-200 text-green-900 border-2 border-slate-900 p-2 rounded-xl text-xs"><i class="fa-brands fa-whatsapp"></i></button></div></div>`).join(''):'<p class="p-6 text-center text-sm font-semibold text-slate-500">No pending fees right now!</p>'}</div>
+    <div class="divide-y-2 divide-slate-200 max-h-72 overflow-y-auto">${tShow.length?tShow.map(x=>`<div class="px-4 py-2.5 flex justify-between items-center gap-2"><div onclick="openStudentHistory('${x.admNo}')" class="cursor-pointer min-w-0"><p class="font-extrabold text-sm truncate">${x.studentName}</p><p class="text-xs text-slate-600">${x.batchName}${x.remark?' • '+x.remark:''}</p></div><div class="flex items-center gap-1.5 shrink-0">${x.status==='Absent'?`<button type="button" onclick="waAbs('${x.admNo}')" class="bg-green-200 text-green-900 border-2 border-slate-900 p-1.5 rounded-lg text-xs"><i class="fa-brands fa-whatsapp"></i></button>`:''}<span class="text-xs font-extrabold px-2 py-0.5 rounded ${x.status==='Present'?'bg-emerald-100 text-emerald-800':(x.status==='Absent'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800')}">${x.status}</span></div></div>`).join(''):`<p class="p-6 text-center text-sm font-semibold text-slate-500">No ${dashAttTab} students marked today yet.</p>`}</div>
   </div>`;
   if(dashQ)onDashSearch(dashQ);
 }
 
-// FEES
+// FEES TAB (TOTAL, COLLECTED & PENDING SHOWN HERE ONLY)
 function selectFeeBatch(bn){feeB=bn;render();}
 function renderFees(){
   const fs=feeStats();
   if(!feeB){
-    $('sec-fees').innerHTML=`<div class="flex justify-between items-center"><h2 class="font-extrabold text-base">Select Batch (${fs.cm})</h2><button type="button" onclick="feeB='ALL';render()" class="text-xs font-extrabold bg-violet-200 text-slate-900 border-2 border-slate-900 px-3 py-1.5 rounded-xl">View All</button></div>
+    $('sec-fees').innerHTML=`
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="top-grad border-2 border-slate-900 text-white p-3 rounded-2xl"><p class="text-[10px] font-bold uppercase text-violet-100">Total Fees</p><b class="text-base sm:text-lg">${fmt(fs.tExp)}</b></div>
+      <div class="c-green text-white p-3 rounded-2xl"><p class="text-[10px] font-bold uppercase text-emerald-100">Collected</p><b class="text-base sm:text-lg">${fmt(fs.tRec)}</b></div>
+      <div class="c-rose text-white p-3 rounded-2xl"><p class="text-[10px] font-bold uppercase text-rose-100">Pending</p><b class="text-base sm:text-lg">${fmt(fs.tPend)}</b></div>
+    </div>
+    <div class="flex justify-between items-center pt-1"><h2 class="font-extrabold text-base">Select Batch (${fs.cm})</h2><button type="button" onclick="feeB='ALL';render()" class="text-xs font-extrabold bg-violet-200 text-slate-900 border-2 border-slate-900 px-3 py-1.5 rounded-xl">View All</button></div>
     ${renderBatchCards('selectFeeBatch',(b,cnt)=>{const bs=fs.stus.filter(s=>s.batches.includes(b.name)),pend=bs.reduce((x,y)=>x+y.pend,0);return`${cnt} Students • Due: ${fmt(pend)}`;})}`;
     return;
   }
   const list=fs.stus.filter(s=>feeB==='ALL'||s.batches.includes(feeB)),unpaid=list.filter(s=>s.pend>0),paid=list.filter(s=>s.pend<=0&&(s.status==='Active'||s.rec>0));
-  const bRec=list.reduce((a,b)=>a+b.rec,0),bPend=list.reduce((a,b)=>a+b.pend,0),show=feeSub==='unpaid'?unpaid:paid;
+  const bExp=list.reduce((a,b)=>a+b.exp,0),bRec=list.reduce((a,b)=>a+b.rec,0),bPend=list.reduce((a,b)=>a+b.pend,0),show=feeSub==='unpaid'?unpaid:paid;
   $('sec-fees').innerHTML=`
   <div class="flex justify-between items-center"><button type="button" onclick="feeB=null;render()" class="text-xs font-extrabold bg-white border-2 border-slate-900 px-3 py-1.5 rounded-xl">← All Batches</button><h2 class="font-extrabold text-base text-violet-800">${feeB==='ALL'?'All Batches':feeB} (${fs.cm})</h2><span></span></div>
-  <div class="grid grid-cols-2 gap-3 text-center">
-    <div class="c-green text-white p-3.5 rounded-2xl"><p class="text-xs font-bold text-emerald-100">COLLECTED</p><b class="text-xl">${fmt(bRec)}</b></div>
-    <div class="c-rose text-white p-3.5 rounded-2xl"><p class="text-xs font-bold text-rose-100">PENDING</p><b class="text-xl">${fmt(bPend)}</b></div>
+  <div class="grid grid-cols-3 gap-2 text-center">
+    <div class="top-grad border-2 border-slate-900 text-white p-3 rounded-2xl"><p class="text-[10px] font-bold text-violet-100">TOTAL FEES</p><b class="text-base sm:text-lg">${fmt(bExp)}</b></div>
+    <div class="c-green text-white p-3 rounded-2xl"><p class="text-[10px] font-bold text-emerald-100">COLLECTED</p><b class="text-base sm:text-lg">${fmt(bRec)}</b></div>
+    <div class="c-rose text-white p-3 rounded-2xl"><p class="text-[10px] font-bold text-rose-100">PENDING</p><b class="text-base sm:text-lg">${fmt(bPend)}</b></div>
   </div>
   <div class="grid grid-cols-2 gap-2.5">
     <button type="button" onclick="feeSub='unpaid';render()" class="py-3 rounded-xl text-sm font-extrabold border-2 border-slate-900 ${feeSub==='unpaid'?'bg-rose-600 text-white':'bg-white text-rose-700'}">Unpaid (${unpaid.length})</button>
